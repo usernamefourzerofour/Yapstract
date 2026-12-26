@@ -139,4 +139,23 @@ enum AudioFiles {
         try? url.setResourceValues(values)
         return url
     }()
+
+    /// When the app deletes audio by itself.
+    enum Cleanup: String, CaseIterable {
+        case never, played, week, summarized
+
+        var title: String {
+            switch self {
+            case .never: "Never"
+            case .played: "When played"
+            case .week: "When played, or after a week"
+            case .summarized: "When summarised"
+            }
+        }
+    }
+
+    static var size: Int64 {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+    }
 }

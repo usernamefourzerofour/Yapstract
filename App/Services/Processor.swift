@@ -73,6 +73,7 @@ final class Processor {
             episode.summary = summary
             episode.stage = .done
             Library.shared.save()
+            Library.shared.cleanUp()
             return true
         } catch {
             // The podcast may have been removed meanwhile.

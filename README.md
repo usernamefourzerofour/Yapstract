@@ -13,7 +13,7 @@ A podcast player for iPhone and Apple Watch that transcribes new episodes on the
 5. The podcast's own chapters are shown, from the audio file, the feed (Podcasting 2.0 or Podlove) or a list of times in the show notes.
 6. The feed is newest first, but favourites count as 3 days newer (`FeedRanking.favoriteBoost`).
 
-Audio is deleted when an episode has been played to the end and has a summary. The transcript and summary stay.
+Audio is deleted when an episode has been played, or by another rule chosen in the settings. The transcript and summary stay.
 
 ## Requirements
 

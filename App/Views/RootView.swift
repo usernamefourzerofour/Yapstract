@@ -243,12 +243,12 @@ extension View {
                 .tint(Theme.ink)
             }
             Button(episode.isPlayed ? "Unplayed" : "Played", systemImage: episode.isPlayed ? "circle" : "checkmark") {
-                episode.isPlayed.toggle()
                 if episode.isPlayed {
-                    episode.queuePosition = nil
-                    episode.isSaved = false
+                    episode.isPlayed = false
+                    Library.shared.save()
+                } else {
+                    Player.shared.markPlayed(episode)
                 }
-                Library.shared.save()
             }
             if episode.fileName != nil {
                 Button("Remove download", systemImage: "trash") { Library.shared.removeAudio(of: episode) }.tint(.red)

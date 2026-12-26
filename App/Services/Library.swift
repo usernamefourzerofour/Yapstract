@@ -91,6 +91,7 @@ final class Library {
             new.prefix(automaticDownloads).forEach { download($0, automatic: true) }
         }
         save()
+        cleanUp()
         Processor.shared.start()
     }
 
@@ -209,6 +210,42 @@ final class Library {
         episode.fileName = nil
         if episode.transcriptData == nil { episode.stage = .new }
         save()
+    }
+
+    var cleanup = AudioFiles.Cleanup(rawValue: UserDefaults.standard.string(forKey: "cleanup") ?? "") ?? .played {
+        didSet {
+            UserDefaults.standard.set(cleanup.rawValue, forKey: "cleanup")
+            cleanUp()
+        }
+    }
+
+    /// Episodes with audio on the phone that is not needed right now, for playback or for a transcription.
+    private var removable: [Episode] {
+        let descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.fileName != nil })
+        return ((try? context.fetch(descriptor)) ?? []).filter {
+            ![.waiting, .transcribing].contains($0.stage) && $0.id != Player.shared.episode?.id
+        }
+    }
+
+    func removeAllAudio() { removable.forEach { removeAudio(of: $0) } }
+
+    /// Deletes audio by the rule the user has chosen. Saved and queued episodes keep theirs until they are played.
+    func cleanUp() {
+        guard cleanup != .never else { return }
+        for episode in removable {
+            let isKept = episode.isSaved || episode.queuePosition != nil
+            let isDue = switch cleanup {
+            case .never, .played: false
+            case .week: episode.localFile.map(Self.isOlderThanAWeek) ?? false
+            case .summarized: episode.summaryData != nil
+            }
+            if episode.isPlayed || (isDue && !isKept) { removeAudio(of: episode) }
+        }
+    }
+
+    private static func isOlderThanAWeek(_ file: URL) -> Bool {
+        guard let date = (try? file.resourceValues(forKeys: [.creationDateKey]))?.creationDate else { return false }
+        return Date.now.timeIntervalSince(date) > 7 * 24 * 3600
     }
 
     func unsubscribe(_ podcast: Podcast) {
