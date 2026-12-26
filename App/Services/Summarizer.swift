@@ -47,15 +47,20 @@ struct Summarizer {
     private let maxCharacters = 6_000
     private let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
 
-    func summarize(_ transcript: YapstractCore.Transcript, title: String, podcast: String) async throws -> EpisodeSummary {
+    func summarize(_ transcript: YapstractCore.Transcript, title: String, podcast: String,
+                   progress: @Sendable (Double) -> Void) async throws -> EpisodeSummary {
         try checkAvailability()
         var isPartial = false
         var sections: [Section] = []
-        for chunk in transcript.chunks(maxCharacters: maxCharacters) {
+        let chunks = transcript.chunks(maxCharacters: maxCharacters)
+        for (index, chunk) in chunks.enumerated() {
+            // One extra step for writing the summary from the notes.
+            progress(Double(index) / Double(chunks.count + 1))
             let notes = try await self.notes(on: chunk.text)
             isPartial = isPartial || notes.isPartial
             if !notes.text.isEmpty { sections.append(Section(start: chunk.start, text: notes.text)) }
         }
+        progress(Double(chunks.count) / Double(chunks.count + 1))
         guard !sections.isEmpty else { throw SummaryError.refused }
 
         // Very long episodes: take notes on the notes until they fit in one prompt.

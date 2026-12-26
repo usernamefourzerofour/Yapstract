@@ -83,6 +83,11 @@ final class Episode {
         failure = error.localizedDescription
     }
 
+    /// Known only while the episode is being transcribed or summarised.
+    @MainActor var progress: Double? {
+        stage == .transcribing || stage == .summarizing ? Processor.shared.progress : nil
+    }
+
     @MainActor var statusText: String {
         switch stage {
         case .new: ""

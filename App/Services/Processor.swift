@@ -1,11 +1,12 @@
 import BackgroundTasks
 import Foundation
 import FoundationModels
+import Observation
 import YapstractCore
 
 /// Turns downloaded episodes into transcripts and summaries, one at a time.
 /// Runs while the app is open, and in the background when iOS allows it (usually while charging).
-@MainActor
+@MainActor @Observable
 final class Processor {
     static let shared = Processor()
     static let refreshID = "dk.erik.yapstract.refresh"
@@ -14,6 +15,8 @@ final class Processor {
     private let transcriber: any Transcriber = AppleTranscriber()
     private let summarizer = Summarizer()
     private var work: Task<Void, Never>?
+    /// How far the current step of the current episode is, from 0 to 1. Nil until something is known.
+    private(set) var progress: Double?
 
     func start() {
         guard work == nil else { return }
@@ -34,6 +37,13 @@ final class Processor {
         start()
     }
 
+    private func report(_ value: Double, on episode: Episode, in stage: Episode.Stage) {
+        // A late report from the previous step must not count for the next one.
+        guard !episode.isDeleted, episode.stage == stage, value.isFinite else { return }
+        let percent = (min(max(value, 0), 1) * 100).rounded(.down) / 100
+        if percent > progress ?? -1 { progress = percent }
+    }
+
     /// Returns false when the queue should stop for now and be continued later.
     private func process(_ episode: Episode) async -> Bool {
         let id = episode.id
@@ -43,16 +53,22 @@ final class Processor {
                     Library.shared.download(episode, automatic: true)
                     return true
                 }
+                progress = nil
                 episode.stage = .transcribing
                 Library.shared.save()
-                let transcript = try await transcriber.transcribe(file, language: episode.podcast?.language ?? "en")
+                let transcript = try await transcriber.transcribe(file, language: episode.podcast?.language ?? "en") { value in
+                    Task { @MainActor in self.report(value, on: episode, in: .transcribing) }
+                }
                 guard Library.shared.episode(id: id) != nil else { return true }
                 episode.transcript = transcript
             }
             guard let transcript = episode.transcript else { return true }
+            progress = nil
             episode.stage = .summarizing
             Library.shared.save()
-            let summary = try await summarizer.summarize(transcript, title: episode.title, podcast: episode.podcast?.title ?? "")
+            let summary = try await summarizer.summarize(transcript, title: episode.title, podcast: episode.podcast?.title ?? "") { value in
+                Task { @MainActor in self.report(value, on: episode, in: .summarizing) }
+            }
             guard Library.shared.episode(id: id) != nil else { return true }
             episode.summary = summary
             episode.stage = .done

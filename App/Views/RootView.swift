@@ -102,6 +102,7 @@ struct EpisodeRow: View {
                         Text(Duration.seconds(duration), format: .units(allowed: [.hours, .minutes], width: .narrow))
                     }
                     if !episode.statusText.isEmpty, episode.stage != .done { Text(episode.statusText) }
+                    if let progress = episode.progress { Text(progress, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }

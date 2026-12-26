@@ -12,7 +12,7 @@ struct EpisodeView: View {
                 header
                 summary
                 if !episode.notes.isEmpty {
-                    Section { DisclosureGroup("Show notes") { Text(episode.notes).textSelection(.enabled) } }
+                    Section("Show notes") { Text(episode.notes).textSelection(.enabled) }
                 }
             }
             if let transcript { transcriptSection(transcript) }
@@ -70,9 +70,21 @@ struct EpisodeView: View {
                     Text(episode.failure ?? "Something went wrong.")
                     Button("Try again", systemImage: "arrow.clockwise") { Library.shared.download(episode) }
                 default:
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text(episode.statusText).foregroundStyle(.secondary)
+                    if let progress = episode.progress {
+                        ProgressView(value: progress) {
+                            HStack {
+                                Text(episode.statusText)
+                                Spacer()
+                                Text(progress, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+                            }
+                            .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    } else {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text(episode.statusText).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
