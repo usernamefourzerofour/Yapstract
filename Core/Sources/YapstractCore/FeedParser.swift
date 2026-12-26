@@ -9,6 +9,7 @@ public struct ParsedEpisode: Equatable, Sendable {
     public var published: Date?
     public var duration: TimeInterval?
     public var notes = ""
+    public var noteLinks: [NoteText.Link] = []
     public var audioURL: URL?
     /// Chapters written in the feed itself (Podlove Simple Chapters).
     public var chapters: [Chapter] = []
@@ -102,8 +103,13 @@ public final class FeedParser: NSObject, XMLParserDelegate {
             case "pubDate": item?.published = Self.date(value)
             case "itunes:duration": item?.duration = Self.duration(value)
             case "description", "content:encoded", "itunes:summary":
-                let plain = PlainText.from(html: value)
-                if plain.count > item?.notes.count ?? 0 { item?.notes = plain }
+                // The longest text wins; of two equal ones, the one with links.
+                let new = NoteText(html: value)
+                let (old, oldLinks) = (item?.notes.count ?? 0, item?.noteLinks.count ?? 0)
+                if new.text.count > old || (new.text.count == old && new.links.count > oldLinks) {
+                    item?.notes = new.text
+                    item?.noteLinks = new.links
+                }
             default: break
             }
         } else if parent == "channel" {

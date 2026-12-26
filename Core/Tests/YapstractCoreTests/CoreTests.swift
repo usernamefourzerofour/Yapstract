@@ -45,6 +45,18 @@ private let sample = """
         #expect(PlainText.from(html: "It&#8217;s &#x1F600; &ldquo;A&amp;B&rdquo; &#39;x&#039; &amp;#39;") == "It’s 😀 “A&B” 'x' &#39;")
     }
 
+    @Test func keepsLinksInNotes() {
+        let notes = NoteText(html: """
+        <p>😀 See <a class="x" href="https://e.com/?a=1&amp;b=2"><b>the</b> shop</a> &amp; <a href='/local'>here</a></p>
+        <p><a href="https://e.com/img"><img src="x"/></a><A HREF='mailto:hi@e.com'>Mail</A> <abbr title="href">x</abbr></p>
+        """)
+        #expect(notes.text == "😀 See the shop & here\n\nMail x")
+        #expect(notes.links.map(\.url.absoluteString) == ["https://e.com/?a=1&b=2", "mailto:hi@e.com"])
+        let scalars = Array(notes.text.unicodeScalars)
+        let labels = notes.links.map { link in String(String.UnicodeScalarView(scalars[link.start..<link.start + link.length])) }
+        #expect(labels == ["the shop", "Mail"])
+    }
+
     @Test func durations() {
         #expect(FeedParser.duration("3723") == 3723)
         #expect(FeedParser.duration("62:03") == 3723)

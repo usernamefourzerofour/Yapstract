@@ -110,7 +110,10 @@ final class Library {
         for parsed in feed.episodes {
             guard let audio = parsed.audioURL else { continue }
             if let old = known[parsed.guid] {
-                if !parsed.notes.isEmpty, old.notes != parsed.notes { old.notes = parsed.notes }
+                if !parsed.notes.isEmpty, old.notes != parsed.notes || old.noteLinks != parsed.noteLinks {
+                    old.notes = parsed.notes
+                    old.noteLinks = parsed.noteLinks
+                }
                 addChapters(of: parsed, to: old)
                 continue
             }
@@ -119,6 +122,7 @@ final class Library {
                                   duration: parsed.duration, notes: parsed.notes, audioURL: audio)
             context.insert(episode)
             known[parsed.guid] = episode
+            episode.noteLinks = parsed.noteLinks
             addChapters(of: parsed, to: episode)
             episode.podcast = podcast
             new.append(episode)

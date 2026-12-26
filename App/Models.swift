@@ -48,6 +48,7 @@ final class Episode {
     @Attribute(.externalStorage) var transcriptData: Data?
     var summaryData: Data?
     var chaptersData: Data?
+    var noteLinksData: Data?
     var chaptersURL: URL?
     /// True when the stored chapters come from the audio file, not from the feed.
     var hasAudioChapters = false
@@ -78,6 +79,11 @@ final class Episode {
     var summary: EpisodeSummary? {
         get { summaryData.flatMap { try? JSONDecoder().decode(EpisodeSummary.self, from: $0) } }
         set { summaryData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    var noteLinks: [NoteText.Link] {
+        get { noteLinksData.flatMap { try? JSONDecoder().decode([NoteText.Link].self, from: $0) } ?? [] }
+        set { noteLinksData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
     }
 
     var storedChapters: [Chapter] {

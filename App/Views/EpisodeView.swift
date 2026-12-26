@@ -6,6 +6,7 @@ struct EpisodeView: View {
     @State private var search = ""
     @State private var transcript: Transcript?
     @State private var chapters: [Chapter] = []
+    @State private var notes: AttributedString?
 
     var body: some View {
         List {
@@ -14,7 +15,7 @@ struct EpisodeView: View {
                 summary
                 if !chapters.isEmpty { chapterSection }
                 if !episode.notes.isEmpty {
-                    Section("Show notes") { Text(episode.notes).textSelection(.enabled) }
+                    Section("Show notes") { Text(notes ?? AttributedString(episode.notes)).textSelection(.enabled) }
                 }
             }
             if let transcript { transcriptSection(transcript) }
@@ -22,6 +23,7 @@ struct EpisodeView: View {
         .navigationTitle(episode.podcast?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .modifier(TranscriptSearch(isActive: transcript != nil, text: $search))
+        .task(id: [episode.notes.hashValue, episode.noteLinksData.hashValue]) { notes = linkedNotes }
         .task(id: episode.transcriptData?.count) { transcript = episode.transcript }
         .task(id: episode.fileName) {
             chapters = episode.chapters
@@ -96,6 +98,24 @@ struct EpisodeView: View {
                 }
             }
         }
+    }
+
+    /// The show notes with the podcast's own links, and with addresses written as text made into links.
+    private var linkedNotes: AttributedString {
+        let plain = episode.notes
+        var result = AttributedString(plain)
+        let end = result.unicodeScalars.count
+        for link in episode.noteLinks where link.start >= 0 && link.start + link.length <= end {
+            let start = result.unicodeScalars.index(result.startIndex, offsetBy: link.start)
+            result[start..<result.unicodeScalars.index(start, offsetBy: link.length)].link = link.url
+        }
+        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        for match in detector?.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) ?? [] {
+            guard let url = match.url, let range = Range(match.range, in: plain).flatMap({ Range($0, in: result) }),
+                  result[range].runs.allSatisfy({ $0.link == nil }) else { continue }
+            result[range].link = url
+        }
+        return result
     }
 
     private var chapterSection: some View {
