@@ -55,13 +55,7 @@ struct FeedView: View {
     }
 
     var body: some View {
-        List(results ?? Library.ranked(episodes)) { episode in
-            NavigationLink(value: episode) { FeedRow(episode: episode) }
-                .navigationLinkIndicatorVisibility(.hidden)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .episodeActions(episode, isInFeed: true)
-        }
+        List { BubbleRows(episodes: results ?? Library.ranked(episodes), isInFeed: true) }
         .listStyle(.plain)
         .page(Theme.feed)
         .navigationTitle("Feed")
@@ -106,13 +100,7 @@ struct SavedView: View {
     @Query(filter: #Predicate<Episode> { $0.isSaved }, sort: \.published, order: .reverse) private var episodes: [Episode]
 
     var body: some View {
-        List(episodes) { episode in
-            NavigationLink(value: episode) { FeedRow(episode: episode) }
-                .navigationLinkIndicatorVisibility(.hidden)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .episodeActions(episode)
-        }
+        List { BubbleRows(episodes: episodes, isInFeed: false) }
         .listStyle(.plain)
         .page(Theme.feed)
         .navigationTitle("Saved")
@@ -126,12 +114,28 @@ struct SavedView: View {
     }
 }
 
-/// An episode in the feed: what it says in a speech bubble, and below it who says it.
-struct FeedRow: View {
-    let episode: Episode
+/// Episodes as speech bubbles that point to the left and the right in turn, like a conversation.
+private struct BubbleRows: View {
+    let episodes: [Episode]
+    let isInFeed: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
+            NavigationLink(value: episode) { FeedRow(episode: episode, pointsLeft: index.isMultiple(of: 2)) }
+                .navigationLinkIndicatorVisibility(.hidden)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .episodeActions(episode, isInFeed: isInFeed)
+        }
+    }
+}
+
+struct FeedRow: View {
+    let episode: Episode
+    let pointsLeft: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(episode.title).font(.yap(.title3, .heavy)).lineLimit(3)
                 if let overview = episode.summary?.overview {
@@ -140,7 +144,6 @@ struct FeedRow: View {
                     EpisodeProgress(episode: episode)
                 }
             }
-            .modifier(Bubble())
             HStack(spacing: 10) {
                 Artwork(url: episode.podcast?.artworkURL, size: 44)
                 VStack(alignment: .leading, spacing: 1) {
@@ -158,7 +161,7 @@ struct FeedRow: View {
                         }
                     }
                     .font(.yap(.subheadline, .bold))
-                    details.font(.yap(.footnote)).lineLimit(1)
+                    details.font(.yap(.footnote)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
                 Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }
@@ -169,6 +172,10 @@ struct FeedRow: View {
                     .background(Theme.button, in: .circle)
             }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.bubble, in: Bubble(pointsLeft: pointsLeft))
+        .padding(.bottom, Bubble.tail)
         .opacity(episode.isPlayed ? 0.6 : 1)
     }
 

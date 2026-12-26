@@ -56,13 +56,21 @@ extension Font {
     }
 }
 
-/// A speech bubble: round, except for the corner towards the speaker.
-struct Bubble: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, 18).padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.bubble, in: .rect(cornerRadii: .init(topLeading: 26, bottomLeading: 6, bottomTrailing: 26, topTrailing: 26)))
+/// A speech bubble with its tail below, pointing out to the left or the right. The tail is outside the shape's frame.
+struct Bubble: Shape {
+    static let tail: CGFloat = 16
+    let pointsLeft: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var tail = Path()
+        tail.move(to: CGPoint(x: 34, y: rect.height - 4))
+        tail.addLine(to: CGPoint(x: 28, y: rect.height + Self.tail - 3))
+        tail.addQuadCurve(to: CGPoint(x: 32, y: rect.height + Self.tail - 1), control: CGPoint(x: 27, y: rect.height + Self.tail + 2))
+        tail.addLine(to: CGPoint(x: 66, y: rect.height - 4))
+        tail.closeSubpath()
+        if !pointsLeft { tail = tail.applying(CGAffineTransform(scaleX: -1, y: 1).concatenating(.init(translationX: rect.width, y: 0))) }
+        let body = Path(roundedRect: CGRect(origin: .zero, size: rect.size), cornerRadius: 26, style: .continuous)
+        return body.union(tail).offsetBy(dx: rect.minX, dy: rect.minY)
     }
 }
 
