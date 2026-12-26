@@ -17,7 +17,7 @@ Yapstract is a podcast player for iPhone and Apple Watch that transcribes and su
 - iCloud is optional and off by default, and only holds the list of subscriptions (`CloudBackup`).
 - Summaries are always in English: a short overview and 3–5 key points.
 - Favourites rank higher in the feed.
-- Look: "Snakketøjet", yellow and black with summaries as speech bubbles, the Gabarito font, and a talking mouth as the icon. Colours and fonts are in `App/Views/Theme.swift`; the icon's source is `design/icon.svg`.
+- Look: "Snakketøjet", yellow and black with summaries as speech bubbles, the Gabarito font, and a talking mouth as the icon. Colours and fonts are in `App/Views/Theme.swift`, and for the watch, which follows the iPhone app's dark look, in `Watch/WatchTheme.swift`; the icon's source is `design/icon.svg`.
 - Speech engine: Apple `SpeechTranscriber`, behind the `Transcriber` protocol so WhisperKit can replace it.
 
 ## Status

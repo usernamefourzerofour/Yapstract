@@ -19,7 +19,7 @@ targets:
   Yapstract:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, Shared]
     dependencies:
       - package: YapstractCore
       - target: YapstractWatch
@@ -53,7 +53,7 @@ targets:
   YapstractWatch:
     type: application
     platform: watchOS
-    sources: [Watch]
+    sources: [Watch, Shared, App/Fonts/Gabarito.ttf]
     dependencies:
       - package: YapstractCore
       - target: YapstractWatchWidget
@@ -64,6 +64,7 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         WKApplication: true
+        UIAppFonts: [Gabarito.ttf]
         WKCompanionAppBundleIdentifier: dk.erik.yapstract
         UIBackgroundModes: [audio]
         NSAppTransportSecurity:

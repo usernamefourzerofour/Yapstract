@@ -71,8 +71,10 @@ final class WatchDownloads: NSObject {
     /// The feed on the watch is short, so a download keeps its own copy of the summary and the position.
     func update(from state: WatchState) {
         var changed = false
-        for item in state.items + [state.nowPlaying].compactMap({ $0 }) {
-            guard let index = downloads.firstIndex(where: { $0.item.id == item.id }), downloads[index].item != item else { continue }
+        for item in downloads.compactMap({ state.item($0.item.id) }) {
+            guard let index = downloads.firstIndex(where: { $0.item.id == item.id }), downloads[index].item != item,
+                  // Its summary may have been left out this time, for lack of space.
+                  item.overview != nil || downloads[index].item.overview == nil else { continue }
             downloads[index].item = item
             changed = true
         }

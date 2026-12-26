@@ -12,9 +12,14 @@ public struct WatchState: Codable, Equatable, Sendable {
         /// For playback on the watch. Optional, so a state saved by an older version can still be read.
         public var audioURL: URL?
         public var position: TimeInterval?
+        public var artworkURL: URL?
+        public var published: Date?
+        public var duration: TimeInterval?
+        public var isFavorite: Bool?
 
         public init(id: String, title: String, podcast: String, status: String, overview: String?, keyPoints: [KeyPoint],
-                    audioURL: URL? = nil, position: TimeInterval? = nil) {
+                    audioURL: URL? = nil, position: TimeInterval? = nil, artworkURL: URL? = nil, published: Date? = nil,
+                    duration: TimeInterval? = nil, isFavorite: Bool? = nil) {
             self.id = id
             self.title = title
             self.podcast = podcast
@@ -23,6 +28,10 @@ public struct WatchState: Codable, Equatable, Sendable {
             self.keyPoints = keyPoints
             self.audioURL = audioURL
             self.position = position
+            self.artworkURL = artworkURL
+            self.published = published
+            self.duration = duration
+            self.isFavorite = isFavorite
         }
     }
 
@@ -33,52 +42,78 @@ public struct WatchState: Codable, Equatable, Sendable {
     public var rate: Float?
     /// What plays next, in order. Optional for the same reason as `audioURL`.
     public var queue: [Item]?
+    /// The episodes saved for later.
+    public var saved: [Item]?
 
     public init(items: [Item] = [], nowPlaying: Item? = nil, isPlaying: Bool = false, rate: Float? = nil,
-                queue: [Item]? = nil) {
+                queue: [Item]? = nil, saved: [Item]? = nil) {
         self.items = items
         self.nowPlaying = nowPlaying
         self.isPlaying = isPlaying
         self.rate = rate
         self.queue = queue
+        self.saved = saved
+    }
+
+    /// The episode as it was last sent, with its summary if any of the lists has it.
+    public func item(_ id: String) -> Item? {
+        let found = (items + [nowPlaying].compactMap { $0 } + (saved ?? []) + (queue ?? [])).filter { $0.id == id }
+        return found.first { $0.overview != nil } ?? found.first
     }
 
     /// Shows a change made on the watch at once, before the iPhone has answered.
     public mutating func apply(_ command: WatchCommand) {
         var queue = queue ?? []
+        var saved = saved ?? []
         switch command {
         case .queue(let id):
-            guard !queue.contains(where: { $0.id == id }),
-                  let item = (items + [nowPlaying].compactMap { $0 }).first(where: { $0.id == id }) else { return }
+            guard !queue.contains(where: { $0.id == id }), let item = item(id) else { return }
             queue.append(item)
         case .unqueue(let id): queue.removeAll { $0.id == id }
+        case .save(let id):
+            guard !saved.contains(where: { $0.id == id }), let item = item(id) else { return }
+            saved.insert(item, at: 0)
+        case .unsave(let id): saved.removeAll { $0.id == id }
         case .finished(let id):
+            saved.removeAll { $0.id == id }
             queue.removeAll { $0.id == id }
             items.removeAll { $0.id == id }
         default: return
         }
         self.queue = queue
+        self.saved = saved
     }
 
-    /// WatchConnectivity refuses a context over about 64 KB, so the last items are dropped until it fits.
+    /// WatchConnectivity refuses a context over about 64 KB, so the last episodes are dropped until it fits.
     public func encoded(maxBytes: Int = 50_000) throws -> Data {
         var state = self
         while true {
             let data = try JSONEncoder().encode(state)
-            if data.count <= maxBytes || state.items.isEmpty { return data }
-            state.items.removeLast()
+            if data.count <= maxBytes { return data }
+            // The feed can spare the most, but a long queue must not empty it.
+            if state.items.count > 10 {
+                state.items.removeLast()
+            } else if state.saved?.isEmpty == false {
+                state.saved?.removeLast()
+            } else if state.queue?.isEmpty == false {
+                state.queue?.removeLast()
+            } else if !state.items.isEmpty {
+                state.items.removeLast()
+            } else {
+                return data
+            }
         }
     }
 }
 
 public enum WatchCommand: Codable, Equatable, Sendable {
-    case play(id: String, at: TimeInterval?)
-    case togglePlayback
-    case skip(TimeInterval)
+    /// Stops the iPhone when the watch starts to play.
     case pause
     /// What was heard on the watch itself.
     case progress(id: String, position: TimeInterval)
     case finished(id: String)
     case queue(id: String)
     case unqueue(id: String)
+    case save(id: String)
+    case unsave(id: String)
 }

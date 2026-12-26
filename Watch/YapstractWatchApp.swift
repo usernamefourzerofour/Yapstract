@@ -1,6 +1,5 @@
-import YapstractCore
 import SwiftUI
-import WatchKit
+import YapstractCore
 
 @main
 struct YapstractWatchApp: App {
@@ -10,7 +9,8 @@ struct YapstractWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack { EpisodesView() }.environment(phone).environment(player).environment(downloads)
+            RootView().environment(phone).environment(player).environment(downloads)
+                .tint(Theme.sun)
                 .task { await downloads.resume() }
         }
         // The system wakes the app when downloads are done; the session then calls its delegate.
@@ -18,198 +18,238 @@ struct YapstractWatchApp: App {
     }
 }
 
-struct EpisodesView: View {
-    @Environment(PhoneLink.self) private var phone
+/// The pages next to the feed, as the tabs and the queue in the iPhone app.
+enum Page: Hashable {
+    case queue, saved, downloads
+}
+
+struct RootView: View {
     @Environment(WatchPlayer.self) private var player
-    @Environment(WatchDownloads.self) private var downloads
+    @State private var path = NavigationPath()
+    @State private var showsPlayer = false
 
     var body: some View {
-        List {
-            if let playing = player.item {
-                Section("Playing here") {
-                    NavigationLink(value: playing) { Text(playing.title).lineLimit(2) }
-                    PlaybackControls(isLocal: true)
-                }
-            }
-            if let playing = phone.state.nowPlaying {
-                Section("Playing on iPhone") {
-                    NavigationLink(value: playing) { Text(playing.title).lineLimit(2) }
-                    PlaybackControls(isLocal: false)
-                }
-            }
-            if let queue = phone.state.queue, !queue.isEmpty {
-                Section("Up next") { ForEach(queue) { EpisodeLink(item: $0) } }
-            }
-            if !downloads.downloads.isEmpty {
-                Section("On this watch") { ForEach(downloads.downloads, id: \.item.id) { EpisodeLink(item: $0.item) } }
-            }
-            Section("Feed") {
-                ForEach(phone.state.items) { EpisodeLink(item: $0) }
-                if phone.state.items.isEmpty {
-                    Text("Open Yapstract on your iPhone to add podcasts.").foregroundStyle(.secondary)
-                }
-            }
+        NavigationStack(path: $path) {
+            FeedView { path.append($0) }
+                .navigationDestination(for: Page.self) { EpisodesPage(page: $0) }
+                .navigationDestination(for: WatchState.Item.self) { EpisodeView(id: $0.id, fallback: $0) }
         }
-        .navigationTitle("Yapstract")
-        .navigationDestination(for: WatchState.Item.self) { EpisodeDetail(id: $0.id, fallback: $0) }
-        .phoneAlert()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if player.item != nil { MiniPlayer { showsPlayer = true } }
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .sheet(isPresented: $showsPlayer) { PlayerView() }
+        .modifier(FailureAlerts())
     }
 }
 
-struct EpisodeLink: View {
+struct FeedView: View {
     @Environment(PhoneLink.self) private var phone
+    @Environment(WatchDownloads.self) private var downloads
+    let open: (Page) -> Void
+
+    var body: some View {
+        List {
+            HStack(spacing: 8) {
+                pageButton("Up next", "text.line.first.and.arrowtriangle.forward", phone.state.queue?.count ?? 0, .queue)
+                pageButton("Saved", "bookmark.fill", phone.state.saved?.count ?? 0, .saved)
+                pageButton("On this watch", "arrow.down.circle.fill", downloads.downloads.count, .downloads)
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            BubbleRows(items: phone.state.items)
+            if phone.state.items.isEmpty {
+                Text("Open Yapstract on your iPhone to add podcasts.").font(.yap(.body)).foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+            }
+        }
+        .navigationTitle("Feed")
+    }
+
+    private func pageButton(_ title: String, _ image: String, _ count: Int, _ page: Page) -> some View {
+        Button { open(page) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: image)
+                if count > 0 { Text(count, format: .number).monospacedDigit() }
+            }
+            .font(.yap(.footnote, .heavy))
+            .foregroundStyle(Theme.sun)
+            .frame(maxWidth: .infinity, minHeight: 38)
+            .background(Theme.bubble, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(Text(count, format: .number))
+    }
+}
+
+struct EpisodesPage: View {
+    @Environment(PhoneLink.self) private var phone
+    @Environment(WatchDownloads.self) private var downloads
+    let page: Page
+
+    var body: some View {
+        List { BubbleRows(items: items) }
+            .navigationTitle(title)
+            .overlay {
+                if items.isEmpty { ContentUnavailableView(empty.0, systemImage: empty.1, description: Text(empty.2)) }
+            }
+    }
+
+    private var items: [WatchState.Item] {
+        switch page {
+        case .queue: phone.state.queue ?? []
+        case .saved: phone.state.saved ?? []
+        case .downloads: downloads.downloads.map(\.item)
+        }
+    }
+
+    private var title: String {
+        switch page {
+        case .queue: "Up next"
+        case .saved: "Saved"
+        case .downloads: "On this watch"
+        }
+    }
+
+    private var empty: (String, String, String) {
+        switch page {
+        case .queue: ("Nothing up next", "text.badge.plus", "Swipe right on an episode and tap Queue.")
+        case .saved: ("Nothing saved", "bookmark", "Swipe right on an episode and tap Save.")
+        case .downloads: ("No downloads", "arrow.down.circle", "Swipe left on an episode and tap Download.")
+        }
+    }
+}
+
+/// Episodes as speech bubbles that point to the left and the right in turn, like a conversation.
+struct BubbleRows: View {
+    @Environment(PhoneLink.self) private var phone
+    let items: [WatchState.Item]
+
+    var body: some View {
+        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            // The other lists come without summaries that the feed has.
+            let item = item.overview == nil ? phone.state.item(item.id) ?? item : item
+            NavigationLink(value: item) { BubbleRow(item: item, pointsLeft: index.isMultiple(of: 2)) }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
+                .listRowBackground(Color.clear)
+                .modifier(EpisodeActions(item: item))
+        }
+    }
+}
+
+struct BubbleRow: View {
+    @Environment(PhoneLink.self) private var phone
+    @Environment(WatchPlayer.self) private var player
+    @Environment(WatchDownloads.self) private var downloads
+    let item: WatchState.Item
+    let pointsLeft: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title).font(.yap(.body, .heavy)).lineLimit(3)
+                if let overview = item.overview {
+                    Text(overview).font(.yap(.footnote)).foregroundStyle(.white.opacity(0.75)).lineLimit(3)
+                } else if !item.status.isEmpty {
+                    Text(item.status).font(.yap(.footnote)).foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 7) {
+                Artwork(url: item.artworkURL, size: 32)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 3) {
+                        if item.isFavorite == true { mark("star.fill", "Favourite") }
+                        Text(item.podcast).lineLimit(1)
+                        if phone.isQueued(item.id) { mark("text.line.first.and.arrowtriangle.forward", "In the queue") }
+                        if phone.isSaved(item.id) { mark("bookmark.fill", "Saved") }
+                        if downloads.file(of: item.id) != nil { mark("arrow.down.circle.fill", "Downloaded") }
+                    }
+                    .font(.yap(.footnote, .bold))
+                    details.font(.yap(.caption)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+                Button("Play", systemImage: "play.fill") { player.play(item) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.sun, in: .circle)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.bubble, in: Bubble(pointsLeft: pointsLeft, scale: 0.6))
+        .padding(.bottom, Bubble.tail * 0.6)
+    }
+
+    private func mark(_ image: String, _ label: String) -> some View {
+        Image(systemName: image).imageScale(.small).accessibilityLabel(label)
+    }
+
+    private var details: Text {
+        if let part = downloads.progress[item.id] {
+            return Text("Downloading, \(Text(part, format: .percent.precision(.fractionLength(0))))")
+        }
+        if downloads.download(of: item.id) != nil, downloads.file(of: item.id) == nil { return Text("Waiting to download") }
+        return item.details
+    }
+}
+
+private struct EpisodeActions: ViewModifier {
+    @Environment(PhoneLink.self) private var phone
+    @Environment(WatchPlayer.self) private var player
     @Environment(WatchDownloads.self) private var downloads
     let item: WatchState.Item
 
-    var body: some View {
+    func body(content: Content) -> some View {
         let isQueued = phone.isQueued(item.id)
-        let download = downloads.download(of: item.id)
-        NavigationLink(value: item) {
-            VStack(alignment: .leading) {
-                Text(item.title).lineLimit(2)
-                HStack(spacing: 4) {
-                    if let part = downloads.progress[item.id] {
-                        Text(part, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-                    } else if let download {
-                        Image(systemName: download.fileName == nil ? "arrow.down.circle.dotted" : "arrow.down.circle.fill")
-                            .accessibilityLabel(download.fileName == nil ? "Waiting to download" : "Downloaded")
-                    }
-                    Text(item.podcast).lineLimit(1)
+        let isSaved = phone.isSaved(item.id)
+        content
+            .swipeActions(edge: .leading) {
+                Button(isQueued ? "Remove from queue" : "Queue", systemImage: isQueued ? "text.badge.minus" : "text.badge.plus") {
+                    phone.setQueued(!isQueued, id: item.id)
                 }
-                .font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .swipeActions(edge: .leading) {
-            Button(isQueued ? "Remove from queue" : "Queue", systemImage: isQueued ? "text.badge.minus" : "text.badge.plus") {
-                phone.setQueued(!isQueued, id: item.id)
-            }
-            .tint(.pink)
-        }
-        .swipeActions(edge: .trailing) {
-            if download != nil {
-                Button("Remove download", systemImage: "trash") { downloads.remove(item.id) }.tint(.red)
-            } else if item.audioURL != nil {
-                Button("Download", systemImage: "arrow.down.circle") { downloads.start(item) }.tint(.blue)
-            }
-        }
-    }
-}
-
-struct PlaybackControls: View {
-    @Environment(PhoneLink.self) private var phone
-    @Environment(WatchPlayer.self) private var player
-    let isLocal: Bool
-
-    private var isPlaying: Bool { isLocal ? player.isPlaying : phone.state.isPlaying }
-
-    private func skip(_ seconds: TimeInterval) {
-        if isLocal { player.skip(seconds) } else { phone.send(.skip(seconds)) }
-    }
-
-    var body: some View {
-        HStack {
-            Button("Back 15 seconds", systemImage: "gobackward.15") { skip(-15) }
-            Spacer()
-            Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") {
-                if isLocal { player.toggle() } else { phone.send(.togglePlayback) }
-            }
-            Spacer()
-            Button("Forward 30 seconds", systemImage: "goforward.30") { skip(30) }
-        }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-        .font(.title3)
-    }
-}
-
-struct EpisodeDetail: View {
-    @Environment(PhoneLink.self) private var phone
-    @Environment(WatchPlayer.self) private var player
-    @Environment(WatchDownloads.self) private var downloads
-    @State private var showsNowPlaying = false
-    let id: String
-    let fallback: WatchState.Item
-
-    /// The latest version, so a summary that arrives while the page is open shows up.
-    private var item: WatchState.Item {
-        if let playing = phone.state.nowPlaying, playing.id == id { return playing }
-        return phone.state.items.first { $0.id == id } ?? fallback
-    }
-
-    var body: some View {
-        List {
-            Text(item.title).font(.headline).listRowBackground(Color.clear)
-            if player.item?.id == id {
-                PlaybackControls(isLocal: true)
-                Button("Volume and output", systemImage: "speaker.wave.2.fill") { showsNowPlaying = true }
-            } else if item.audioURL != nil {
-                Button("Play on Watch", systemImage: "applewatch") { player.play(item) }
-            }
-            if phone.state.nowPlaying?.id == id {
-                Section("On iPhone") { PlaybackControls(isLocal: false) }
-            } else {
-                Button("Play on iPhone", systemImage: "play.fill") { phone.send(.play(id: id, at: nil)) }
-            }
-            Button(phone.isQueued(id) ? "Remove from queue" : "Add to queue",
-                   systemImage: phone.isQueued(id) ? "text.badge.minus" : "text.badge.plus") {
-                phone.setQueued(!phone.isQueued(id), id: id)
-            }
-            if let download = downloads.download(of: id) {
-                Button(role: .destructive) {
-                    downloads.remove(id)
-                } label: {
-                    if download.fileName != nil {
-                        Label("Remove download", systemImage: "trash")
-                    } else if let part = downloads.progress[id] {
-                        Label("Stop, \(part, format: .percent.precision(.fractionLength(0)))", systemImage: "stop.circle")
-                    } else {
-                        Label("Stop download", systemImage: "stop.circle")
-                    }
+                .tint(Theme.tongue)
+                Button(isSaved ? "Remove from saved" : "Save", systemImage: isSaved ? "bookmark.slash" : "bookmark") {
+                    phone.setSaved(!isSaved, id: item.id)
                 }
-            } else if item.audioURL != nil {
-                Button("Download to watch", systemImage: "arrow.down.circle") { downloads.start(item) }
+                .tint(Theme.track)
             }
-            if let overview = item.overview {
-                Text(overview)
-                ForEach(item.keyPoints, id: \.self) { point in
-                    Button {
-                        // Jumps on the watch when the episode is playing here, else on the iPhone.
-                        if player.item?.id == id { player.play(item, at: point.start) } else { phone.send(.play(id: id, at: point.start)) }
-                    } label: {
-                        VStack(alignment: .leading) {
-                            Text(point.text)
-                            if let start = point.start { Text(TimeText.clock(start)).font(.caption2).foregroundStyle(.secondary) }
-                        }
-                    }
-                    .disabled(point.start == nil)
+            .swipeActions(edge: .trailing) {
+                if downloads.download(of: item.id) != nil {
+                    Button("Remove download", systemImage: "trash") { downloads.remove(item.id) }.tint(.red)
+                } else if item.audioURL != nil {
+                    Button("Download", systemImage: "arrow.down.circle") { downloads.start(item) }.tint(Theme.tongue)
                 }
-            } else {
-                Text(item.status.isEmpty ? "No summary yet" : item.status).foregroundStyle(.secondary)
+                if player.item?.id != item.id {
+                    Button("Played", systemImage: "checkmark") {
+                        phone.report(.finished(id: item.id), for: item.id)
+                        downloads.remove(item.id)
+                    }
+                    .tint(Theme.track)
+                }
             }
-        }
-        // The system's page: volume with the Digital Crown, and the choice of speaker or headphones.
-        .navigationDestination(isPresented: $showsNowPlaying) { NowPlayingView() }
-        .phoneAlert()
     }
 }
 
-extension View {
-    func phoneAlert() -> some View { modifier(PhoneAlert()) }
+extension WatchState.Item {
+    /// For example "26 Dec, 1h 5m of yap".
+    var details: Text {
+        let date = published.map { Text($0, format: .dateTime.day().month()) } ?? Text(verbatim: "")
+        guard let duration else { return date }
+        return Text("\(date), \(Text(Duration.seconds(duration), format: .units(allowed: [.hours, .minutes], width: .narrow))) of yap")
+    }
 }
 
-private struct PhoneAlert: ViewModifier {
-    @Environment(PhoneLink.self) private var phone
+private struct FailureAlerts: ViewModifier {
     @Environment(WatchPlayer.self) private var player
     @Environment(WatchDownloads.self) private var downloads
 
     func body(content: Content) -> some View {
-        @Bindable var phone = phone
-        content.alert("iPhone not reachable", isPresented: $phone.isUnreachable) {
-            Button("OK") {}
-        } message: {
-            Text("Bring your iPhone closer and try again.")
-        }
-        .alert("Cannot play", isPresented: Binding { player.failure != nil } set: { if !$0 { player.failure = nil } }) {
+        content.alert("Cannot play", isPresented: Binding { player.failure != nil } set: { if !$0 { player.failure = nil } }) {
             Button("OK") {}
         } message: {
             Text(player.failure ?? "")

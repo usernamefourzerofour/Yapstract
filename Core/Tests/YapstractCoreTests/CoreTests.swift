@@ -255,6 +255,28 @@ private let sample = """
         #expect(state.items.first?.audioURL == nil && state.rate == nil)
     }
 
+    @Test func aLongQueueDoesNotEmptyTheFeed() throws {
+        let item = { (n: Int) in
+            WatchState.Item(id: "\(n)", title: "T", podcast: "P", status: "", overview: String(repeating: "a", count: 2_000), keyPoints: [])
+        }
+        let state = WatchState(items: (0..<25).map(item), queue: (100..<130).map(item), saved: (200..<215).map(item))
+        let data = try state.encoded()
+        let read = try JSONDecoder().decode(WatchState.self, from: data)
+        #expect(data.count <= 50_000 && read.items.count == 10 && read.queue?.first?.id == "100")
+    }
+
+    @Test func savedChangesShowAtOnce() {
+        let item = { (id: String) in WatchState.Item(id: id, title: id, podcast: "P", status: "", overview: nil, keyPoints: []) }
+        var state = WatchState(items: ["a", "b"].map(item))
+        state.apply(.save(id: "a"))
+        state.apply(.save(id: "b"))
+        state.apply(.save(id: "a"))
+        #expect(state.saved?.map(\.id) == ["b", "a"])
+        state.apply(.unsave(id: "b"))
+        state.apply(.finished(id: "a"))
+        #expect(state.saved?.isEmpty == true)
+    }
+
     @Test func queueChangesShowAtOnce() {
         let item = { (id: String) in WatchState.Item(id: id, title: id, podcast: "P", status: "", overview: nil, keyPoints: []) }
         var state = WatchState(items: ["a", "b", "c"].map(item))
@@ -269,7 +291,7 @@ private let sample = """
     }
 
     @Test func commandsRoundTrip() throws {
-        for command in [WatchCommand.play(id: "a", at: 12), .play(id: "a", at: nil), .togglePlayback, .skip(-15), .pause,
+        for command in [WatchCommand.pause, .save(id: "a"), .unsave(id: "a"),
                         .progress(id: "a", position: 7), .finished(id: "a"), .queue(id: "a"), .unqueue(id: "a")] {
             #expect(try JSONDecoder().decode(WatchCommand.self, from: JSONEncoder().encode(command)) == command)
         }

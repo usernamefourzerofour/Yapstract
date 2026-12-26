@@ -11,10 +11,11 @@ final class WatchPlayer {
     private(set) var item: WatchState.Item?
     private(set) var isPlaying = false
     private(set) var time: TimeInterval = 0
+    /// 0 until the audio is loaded.
+    private(set) var duration: TimeInterval = 0
     var failure: String?
 
     private let player = AVPlayer()
-    private var duration: TimeInterval = 0
     private var lastSave = Date.distantPast
     private var observers: [Any] = []
     private var itemObserver: NSKeyValueObservation?
