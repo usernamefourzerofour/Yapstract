@@ -1,6 +1,5 @@
 import BackgroundTasks
 import Foundation
-import FoundationModels
 import Observation
 import YapstractCore
 
@@ -78,7 +77,7 @@ final class Processor {
         } catch {
             // The podcast may have been removed meanwhile.
             guard Library.shared.episode(id: id) != nil else { return true }
-            if Task.isCancelled || error is CancellationError || Self.isTemporary(error) {
+            if Task.isCancelled || error is CancellationError || ModelError(error) == .temporary {
                 episode.stage = .waiting
                 Library.shared.save()
                 return false
@@ -86,15 +85,6 @@ final class Processor {
             episode.fail(error)
             Library.shared.save()
             return true
-        }
-    }
-
-    /// iOS limits how much an app may use the language model in the background.
-    private static func isTemporary(_ error: Error) -> Bool {
-        guard let error = error as? LanguageModelSession.GenerationError else { return false }
-        switch error {
-        case .rateLimited, .assetsUnavailable, .concurrentRequests: return true
-        default: return false
         }
     }
 

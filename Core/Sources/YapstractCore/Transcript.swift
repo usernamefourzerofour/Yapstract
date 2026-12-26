@@ -84,6 +84,36 @@ public struct EpisodeSummary: Codable, Equatable, Sendable {
     }
 }
 
+/// A summary the language model wrote as plain text: the overview first, then lines such as "3: A point.".
+public enum PlainSummary {
+    public static func parse(_ text: String) -> (overview: String, points: [(section: Int, text: String)]) {
+        var overview: [String] = []
+        var points: [(section: Int, text: String)] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let line = line.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "*-•#[")))
+            guard !line.isEmpty else { continue }
+            let words = line.lowercased().hasPrefix("section ") ? line.dropFirst(8) : Substring(line)
+            let digits = words.prefix(while: \.isNumber)
+            let rest = words.dropFirst(digits.count)
+            if let section = Int(digits), let mark = rest.first, "]:.)".contains(mark) {
+                let point = rest.trimmingCharacters(in: CharacterSet(charactersIn: "]:.)* ")) + (rest.hasSuffix(".") ? "." : "")
+                if point.count > 1 { points.append((section, point)) }
+            } else if points.isEmpty {
+                overview.append(line)
+            }
+        }
+        return (overview.joined(separator: " "), points)
+    }
+
+    /// In plain text the model says no in words instead of with an error.
+    public static func isRefusal(_ text: String) -> Bool {
+        let start = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "’", with: "'").prefix(120)
+        guard !start.isEmpty else { return true }
+        return ["i'm sorry", "i am sorry", "sorry, ", "i can't", "i cannot", "i'm unable", "i am unable", "as an ai", "as a language model"]
+            .contains(where: start.hasPrefix)
+    }
+}
+
 public enum TimeText {
     public static func clock(_ seconds: TimeInterval) -> String {
         let total = Int(max(0, seconds.isFinite ? seconds : 0))

@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 struct SettingsView: View {
@@ -7,6 +8,16 @@ struct SettingsView: View {
     @State private var size: Int64 = 0
     @State private var export: URL?
     @State private var confirmsRemoval = false
+    @State private var backup = CloudBackup.shared
+    @State private var isRestoring = false
+    @State private var confirmsDeletion = false
+    @Query private var podcasts: [Podcast]
+
+    /// In the copy in iCloud, but not in the library.
+    private var missing: [CloudBackup.Show] {
+        let known = Set(podcasts.map(\.feedURL))
+        return backup.shows.filter { !known.contains($0.feedURL) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -49,11 +60,37 @@ struct SettingsView: View {
                     }
                     .listRowBackground(Theme.bubble)
                 }
+                Section {
+                    Toggle("Back up to iCloud", isOn: $backup.isOn)
+                    if !missing.isEmpty {
+                        Button("Restore ^[\(missing.count) podcast](inflect: true)") {
+                            isRestoring = true
+                            Task {
+                                await library.restore(missing)
+                                isRestoring = false
+                            }
+                        }
+                        .disabled(isRestoring)
+                    }
+                    if !backup.shows.isEmpty {
+                        Button("Delete the backup", role: .destructive) { confirmsDeletion = true }
+                            .confirmationDialog("Delete the backup in iCloud?", isPresented: $confirmsDeletion, titleVisibility: .visible) {
+                                Button("Delete", role: .destructive) { backup.deleteAll() }
+                            }
+                    }
+                } header: {
+                    Text("iCloud")
+                } footer: {
+                    Text("Optional. Keeps a list of the podcasts you follow, and which are favourites, in your own iCloud. Episodes, transcripts and summaries stay on this iPhone.")
+                }
+                .listRowBackground(Theme.bubble)
             }
             .onAppear {
+                backup.read()
                 size = AudioFiles.size
                 export = library.exportFile()
             }
+            .onChange(of: backup.isOn) { backup.read() }
             .onChange(of: library.cleanup) { size = AudioFiles.size }
             .page()
             .navigationTitle("Settings")

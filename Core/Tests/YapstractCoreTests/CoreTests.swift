@@ -105,6 +105,22 @@ private let sample = """
     }
 }
 
+@Suite struct PlainSummaryTests {
+    @Test func readsOverviewAndPoints() {
+        let result = PlainSummary.parse("Two hosts talk.\nThey disagree.\n\n1: First point.\n- [2] Second point.\n**Section 3:** Third")
+        #expect(result.overview == "Two hosts talk. They disagree.")
+        #expect(result.points.map(\.section) == [1, 2, 3])
+        #expect(result.points.map(\.text) == ["First point.", "Second point.", "Third"])
+        #expect(PlainSummary.parse("2026 was a big year.").overview == "2026 was a big year.")
+    }
+
+    @Test func recognisesRefusals() {
+        #expect(PlainSummary.isRefusal("I’m sorry, but I can’t help with that."))
+        #expect(PlainSummary.isRefusal(" \n"))
+        #expect(!PlainSummary.isRefusal("The hosts are sorry about the delay."))
+    }
+}
+
 @Suite struct TranscriptTests {
     @Test func chunksKeepAllTextAndStartTimes() {
         let transcript = Transcript(segments: (0..<50).map { TranscriptSegment(start: Double($0), text: "word\($0) and more") })

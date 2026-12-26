@@ -1,5 +1,6 @@
 *.xcodeproj
 App/Info.plist
+App/Yapstract.entitlements
 Watch/Info.plist
 WatchWidget/Info.plist
 build/

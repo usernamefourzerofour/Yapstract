@@ -14,6 +14,7 @@ Yapstract is a podcast player for iPhone and Apple Watch that transcribes and su
 
 - iPhone and Apple Watch only, iOS 26.1 and watchOS 26. Must be publishable on the App Store.
 - No account, no server. Transcription and summaries run on the phone.
+- iCloud is optional and off by default, and only holds the list of subscriptions (`CloudBackup`).
 - Summaries are always in English: a short overview and 3–5 key points.
 - Favourites rank higher in the feed.
 - Look: "Snakketøjet", yellow and black with summaries as speech bubbles, the Gabarito font, and a talking mouth as the icon. Colours and fonts are in `App/Views/Theme.swift`; the icon's source is `design/icon.svg`.
@@ -25,6 +26,7 @@ Yapstract is a podcast player for iPhone and Apple Watch that transcribes and su
 - The app builds without warnings with Xcode 27.2. Feeds, import, favourites and playback are tested in the Simulator. Transcription starts on a phone; its result, summaries and background work are not tested there yet.
 - Playback on the watch is tested in the watch Simulator (streaming, speaker route, skip, pause). Not tested: a real watch, headphones, wrist down, and messages between watch and iPhone (the paired Simulators did not connect).
 - The queue and downloads on the watch are tested in the watch Simulator (download, playback without a connection, next in queue). Not tested: a real watch, and the queue passing between watch and iPhone. On the watch, changes to the queue show at once (`WatchState.apply`) and reach the iPhone with `transferUserInfo`.
+- Transcribing a 3 hour 22 minute episode has worked on a phone. The model refused parts of its summary; iOS 27 reports that with `LanguageModelError`, not `GenerationError` (`ModelError` handles both). `Summarizer` then asks for plain text, where the permissive guardrails apply; not tested on a phone yet.
 - Not verified: whether `SpeechTranscriber` supports Danish.
 - An import keeps feeds that are not added yet in `Library.pending` and tries them again at every refresh. `ImportPodcastsIntent` counts as a synchronisation and skips shows the user has unsubscribed from.
 - Importing the Apple Podcasts library works on a phone with the shared shortcut that `AddPodcastsView` links to. The link stops working if the shortcut is no longer shared from iCloud.

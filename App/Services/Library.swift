@@ -133,6 +133,17 @@ final class Library {
         }
     }
 
+    /// Adds podcasts from the copy in iCloud.
+    func restore(_ shows: [CloudBackup.Show]) async {
+        let urls = shows.map(\.feedURL)
+        unsubscribed.removeAll(where: urls.contains)
+        pending += urls.filter { !pending.contains($0) }
+        await addPending(urls)
+        let favourites = Set(shows.filter(\.isFavorite).map(\.feedURL))
+        for podcast in allPodcasts() where favourites.contains(podcast.feedURL) { podcast.isFavorite = true }
+        save()
+    }
+
     func forgetPending(_ url: URL) { pending.removeAll { $0 == url } }
 
     /// Returns false when the podcast is already in the library.
@@ -324,6 +335,7 @@ final class Library {
             removeAudio(of: episode)
         }
         if !unsubscribed.contains(podcast.feedURL) { unsubscribed.append(podcast.feedURL) }
+        CloudBackup.shared.remove(podcast.feedURL)
         context.delete(podcast)
         save()
     }
@@ -331,5 +343,6 @@ final class Library {
     func save() {
         do { try context.save() } catch { print("Saving failed: \(error)") }
         WatchBridge.shared.update()
+        CloudBackup.shared.update()
     }
 }

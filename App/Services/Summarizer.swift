@@ -76,36 +76,47 @@ struct Summarizer {
             sections = shorter
         }
 
-        let session = LanguageModelSession(model: model, instructions: """
+        let instructions = """
             You write summaries of podcast episodes from notes. Always write in English, whatever language the notes \
             are in. Use only what the notes say. Leave out advertisements and sponsors.
-            """)
+            """
         let numbered = sections.enumerated().map { "Section \($0.offset + 1):\n\($0.element.text)" }.joined(separator: "\n\n")
+        let prompt = "Podcast: \(podcast)\nEpisode: \(title)\n\n\(numbered)"
+        let start = { (number: Int) in sections.indices.contains(number - 1) ? sections[number - 1].start : nil }
         do {
-            let draft = try await session.respond(to: "Podcast: \(podcast)\nEpisode: \(title)\n\n\(numbered)",
-                                                  generating: SummaryDraft.self).content
-            let points = draft.keyPoints.map { point in
-                KeyPoint(text: point.text,
-                         start: sections.indices.contains(point.section - 1) ? sections[point.section - 1].start : nil)
-            }
-            return EpisodeSummary(overview: draft.overview, keyPoints: points, isPartial: isPartial)
-        } catch let error as LanguageModelSession.GenerationError where Self.isRefusal(error) {
-            throw SummaryError.refused
+            let draft = try await LanguageModelSession(model: model, instructions: instructions)
+                .respond(to: prompt, generating: SummaryDraft.self).content
+            return EpisodeSummary(overview: draft.overview, keyPoints: draft.keyPoints.map { KeyPoint(text: $0.text, start: start($0.section)) },
+                                  isPartial: isPartial)
+        } catch where ModelError(error) == .refused {
+            let format = """
+
+
+                First write what the episode is about and what it concludes, in 2 to 3 sentences. Then write the 3 to 5 \
+                main points, each on its own line that starts with the number of its section and a colon.
+                """
+            guard let text = try await plainText(prompt, instructions: instructions + format) else { throw SummaryError.refused }
+            let draft = PlainSummary.parse(text)
+            guard !draft.overview.isEmpty else { throw SummaryError.refused }
+            return EpisodeSummary(overview: draft.overview, keyPoints: draft.points.prefix(5).map { KeyPoint(text: $0.text, start: start($0.section)) },
+                                  isPartial: isPartial)
         }
     }
 
     /// Notes on one part. A part the model refuses is left out and reported as partial.
     private func notes(on text: String) async throws -> (text: String, isPartial: Bool) {
         try Task.checkCancellation()
-        let session = LanguageModelSession(model: model, instructions: """
+        let instructions = """
             You take notes on a part of a podcast transcript. Always write in English, whatever language the \
             transcript is in. Use only what the transcript says. Skip advertisements and sponsors.
-            """)
+            """
         do {
-            let notes = try await session.respond(to: text, generating: SectionNotes.self).content.notes
+            let notes = try await LanguageModelSession(model: model, instructions: instructions)
+                .respond(to: text, generating: SectionNotes.self).content.notes
             return (notes.joined(separator: "\n"), false)
-        } catch let error as LanguageModelSession.GenerationError {
-            if case .exceededContextWindowSize = error, text.count > 500 {
+        } catch {
+            switch ModelError(error) {
+            case .tooLong where text.count > 500:
                 // Some languages use more tokens per character: read the part in halves.
                 let halves = YapstractCore.Transcript(segments: [TranscriptSegment(start: 0, text: text)]).chunks(maxCharacters: text.count / 2 + 1)
                 var combined = (text: "", isPartial: false)
@@ -115,16 +126,24 @@ struct Summarizer {
                     combined.isPartial = combined.isPartial || notes.isPartial
                 }
                 return combined
+            case .refused:
+                let format = " Write the 1 to 3 most important facts, claims or stories, one short sentence on each line."
+                let notes = try await plainText(text, instructions: instructions + format)
+                return (notes ?? "", notes == nil)
+            default: throw error
             }
-            if Self.isRefusal(error) { return ("", true) }
-            throw error
         }
     }
 
-    private static func isRefusal(_ error: LanguageModelSession.GenerationError) -> Bool {
-        switch error {
-        case .guardrailViolation, .refusal, .unsupportedLanguageOrLocale: true
-        default: false
+    /// The permissive guardrails only cover plain text, so the model refuses less here than when it fills in a
+    /// structure. Nil when it still refuses.
+    private func plainText(_ prompt: String, instructions: String) async throws -> String? {
+        do {
+            let options = GenerationOptions(maximumResponseTokens: 600)
+            let text = try await LanguageModelSession(model: model, instructions: instructions).respond(to: prompt, options: options).content
+            return PlainSummary.isRefusal(text) ? nil : text
+        } catch where [.refused, .tooLong].contains(ModelError(error)) {
+            return nil
         }
     }
 
