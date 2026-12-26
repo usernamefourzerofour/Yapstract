@@ -45,7 +45,7 @@ struct FeedView: View {
     @State private var results: [Episode]?
 
     init() {
-        var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed },
+        var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed && !$0.isHidden },
                                                   sortBy: [SortDescriptor(\.published, order: .reverse)])
         descriptor.fetchLimit = 300
         _episodes = Query(descriptor)
@@ -57,7 +57,7 @@ struct FeedView: View {
                 .navigationLinkIndicatorVisibility(.hidden)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                .episodeActions(episode)
+                .episodeActions(episode, isInFeed: true)
         }
         .listStyle(.plain)
         .page(Theme.feed)
@@ -162,6 +162,7 @@ struct EpisodeRow: View {
                     Text(Duration.seconds(duration), format: .units(allowed: [.hours, .minutes], width: .narrow))
                 }
                 if !episode.statusText.isEmpty, episode.stage != .done { Text(episode.statusText) }
+                if episode.isHidden { Text("Hidden from feed") }
                 if let progress = episode.progress { Text(progress, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
             }
             .font(.yap(.footnote)).foregroundStyle(.secondary)
@@ -171,7 +172,7 @@ struct EpisodeRow: View {
 }
 
 extension View {
-    func episodeActions(_ episode: Episode) -> some View {
+    func episodeActions(_ episode: Episode, isInFeed: Bool = false) -> some View {
         swipeActions(edge: .leading) {
             if episode.queuePosition == nil {
                 Button("Queue", systemImage: "text.badge.plus") { Library.shared.addToQueue(episode) }.tint(Theme.tongue)
@@ -185,6 +186,14 @@ extension View {
             Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }.tint(Theme.ink)
         }
         .swipeActions(edge: .trailing) {
+            // Hidden episodes are still found by a search and on the podcast's page, where they can be brought back.
+            if isInFeed || episode.isHidden {
+                Button(episode.isHidden ? "Show in feed" : "Hide", systemImage: episode.isHidden ? "eye" : "eye.slash") {
+                    withAnimation { episode.isHidden.toggle() }
+                    Library.shared.save()
+                }
+                .tint(Theme.ink)
+            }
             Button(episode.isPlayed ? "Unplayed" : "Played", systemImage: episode.isPlayed ? "circle" : "checkmark") {
                 episode.isPlayed.toggle()
                 Library.shared.save()

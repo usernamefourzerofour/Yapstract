@@ -28,7 +28,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     @MainActor private func send() {
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
-        var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed },
+        var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed && !$0.isHidden },
                                                   sortBy: [SortDescriptor(\.published, order: .reverse)])
         descriptor.fetchLimit = 100
         let episodes = Library.ranked((try? Library.shared.context.fetch(descriptor)) ?? []).prefix(25)
