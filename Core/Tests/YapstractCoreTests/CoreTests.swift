@@ -1,0 +1,140 @@
+import Foundation
+import Testing
+@testable import YapstractCore
+
+private let sample = """
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel><title>Tech &amp; Te</title><itunes:author>Erik</itunes:author><language>da</language>
+<image><url>https://e.com/small.jpg</url><title>Not the show title</title></image>
+<itunes:image href="https://e.com/big.jpg"/>
+<item><title><![CDATA[Første <b>afsnit</b>]]></title><guid>a1</guid><pubDate>Fri, 25 Dec 2026 06:00:00 +0100</pubDate>
+<itunes:duration>1:02:03</itunes:duration><itunes:image href="https://e.com/episode.jpg"/>
+<description>Kort</description><content:encoded><![CDATA[<p>Længere &amp; bedre</p><p>Tekst</p>]]></content:encoded>
+<enclosure url="https://e.com/1.mp3?x=1&amp;y=2" type="audio/mpeg" length="1"/></item>
+<item><title>No guid</title><pubDate>Thu, 24 Dec 2026 05:00:00 GMT</pubDate><enclosure url="https://e.com/2.mp3" type="audio/mpeg"/></item>
+<item><title>Text only</title><guid>a3</guid></item>
+</channel></rss>
+"""
+
+@Suite struct FeedParserTests {
+    @Test func readsShowAndEpisodes() throws {
+        let feed = try FeedParser.parse(Data(sample.utf8))
+        #expect(feed.title == "Tech & Te")
+        #expect(feed.author == "Erik")
+        #expect(feed.language == "da")
+        #expect(feed.artworkURL?.absoluteString == "https://e.com/big.jpg")
+        #expect(feed.episodes.count == 2)
+        let first = feed.episodes[0]
+        #expect(first.title == "Første afsnit")
+        #expect(first.duration == 3723)
+        #expect(first.notes == "Længere & bedre\nTekst")
+        #expect(first.audioURL?.absoluteString == "https://e.com/1.mp3?x=1&y=2")
+        #expect(first.published == Date(timeIntervalSince1970: 1_798_174_800))
+        #expect(feed.episodes[1].guid == "https://e.com/2.mp3")
+        #expect(feed.episodes[1].published != nil)
+    }
+
+    @Test func rejectsWebPagesButKeepsBrokenFeeds() throws {
+        #expect(throws: FeedError.notAFeed) { try FeedParser.parse(Data("<html><body>Hi</body></html>".utf8)) }
+        let cut = sample.replacingOccurrences(of: "</channel></rss>", with: "<item><title>cut")
+        #expect(try FeedParser.parse(Data(cut.utf8)).episodes.count == 2)
+    }
+
+    @Test func durations() {
+        #expect(FeedParser.duration("3723") == 3723)
+        #expect(FeedParser.duration("62:03") == 3723)
+        #expect(FeedParser.duration("") == nil)
+        #expect(FeedParser.duration("abc") == nil)
+    }
+}
+
+@Suite struct ImportTests {
+    @Test func readsOPML() {
+        let opml = """
+        <?xml version="1.0"?><opml version="1.0"><body><outline text="All">
+        <outline type="rss" text="A" xmlUrl="https://a.com/feed?x=1&amp;y=2"/><outline text="B" xmlurl="https://b.com/rss"/>
+        <outline text="A again" xmlUrl="https://a.com/feed?x=1&amp;y=2"/></outline></body></opml>
+        """
+        #expect(SubscriptionImport(text: opml).feedURLs.map(\.absoluteString) == ["https://a.com/feed?x=1&y=2", "https://b.com/rss"])
+    }
+
+    @Test func readsPastedLinks() {
+        let result = SubscriptionImport(text: """
+        Hør den her https://podcasts.apple.com/dk/podcast/noget-godt/id1234567890?i=1000 og
+        https://podcasts.apple.com/dk/podcast/id1234567890, feed://c.com/rss
+        not-a-link
+        """)
+        #expect(result.appleIDs == ["1234567890"])
+        #expect(result.feedURLs.map(\.absoluteString) == ["https://c.com/rss"])
+        #expect(SubscriptionImport(text: "hello").isEmpty)
+    }
+
+    @Test func readsLookup() throws {
+        let json = #"{"resultCount":2,"results":[{"feedUrl":"https://a.com/rss"},{"collectionName":"No feed"}]}"#
+        #expect(try AppleLookup.feedURLs(from: Data(json.utf8)).map(\.absoluteString) == ["https://a.com/rss"])
+    }
+}
+
+@Suite struct RankingTests {
+    @Test func favouritesRankHigherButDoNotBuryNews() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let items: [(name: String, days: Double, favourite: Bool)] =
+            [("new", 0, false), ("favourite", 2, true), ("old favourite", 10, true), ("older", 5, false)]
+        let order = FeedRanking.sorted(items, published: { now.addingTimeInterval(-$0.days * 86_400) }, isFavorite: \.favourite)
+        #expect(order.map(\.name) == ["favourite", "new", "older", "old favourite"])
+    }
+}
+
+@Suite struct TranscriptTests {
+    @Test func chunksKeepAllTextAndStartTimes() {
+        let transcript = Transcript(segments: (0..<50).map { TranscriptSegment(start: Double($0), text: "word\($0) and more") })
+        let chunks = transcript.chunks(maxCharacters: 100)
+        #expect(chunks.allSatisfy { $0.text.count <= 100 })
+        #expect(chunks.map(\.text).joined(separator: " ") == transcript.segments.map(\.text).joined(separator: " "))
+        #expect(chunks[0].start == 0)
+        #expect(chunks[1].text.hasPrefix("word\(Int(chunks[1].start)) "))
+    }
+
+    @Test func splitsOverlongSegments() {
+        let text = (0..<40).map { "w\($0)" }.joined(separator: " ")
+        let chunks = Transcript(segments: [TranscriptSegment(start: 5, text: text)]).chunks(maxCharacters: 30)
+        #expect(chunks.count > 1)
+        #expect(chunks.allSatisfy { $0.text.count <= 30 && $0.start == 5 })
+        #expect(chunks.map(\.text).joined(separator: " ") == text)
+        #expect(Transcript.split(String(repeating: "x", count: 25), maxCharacters: 10).map(\.count) == [10, 10, 5])
+    }
+
+    @Test func searchIgnoresCaseAndAccents() {
+        let transcript = Transcript(segments: [.init(start: 0, text: "En Café i byen"), .init(start: 1, text: "Noget andet")])
+        #expect(transcript.matches("cafe") == [0])
+        #expect(transcript.matches(" ") == [0, 1])
+    }
+
+    @Test func clock() {
+        #expect(TimeText.clock(65) == "1:05")
+        #expect(TimeText.clock(3723) == "1:02:03")
+        #expect(TimeText.clock(.nan) == "0:00")
+    }
+}
+
+@Suite struct WatchTests {
+    @Test func stateIsTrimmedToFit() throws {
+        let item = { (n: Int) in
+            WatchState.Item(id: "\(n)", title: "T", podcast: "P", status: "", overview: String(repeating: "a", count: 2_000), keyPoints: [])
+        }
+        let state = WatchState(items: (0..<50).map(item), nowPlaying: item(49), isPlaying: true)
+        let data = try state.encoded()
+        #expect(data.count <= 50_000)
+        let read = try JSONDecoder().decode(WatchState.self, from: data)
+        #expect(read.items.first?.id == "0")
+        #expect(read.items.count > 15)
+        #expect(read.nowPlaying?.id == "49")
+    }
+
+    @Test func commandsRoundTrip() throws {
+        for command in [WatchCommand.play(id: "a", at: 12), .play(id: "a", at: nil), .togglePlayback, .skip(-15)] {
+            #expect(try JSONDecoder().decode(WatchCommand.self, from: JSONEncoder().encode(command)) == command)
+        }
+    }
+}

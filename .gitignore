@@ -1,0 +1,7 @@
+*.xcodeproj
+App/Info.plist
+Watch/Info.plist
+build/
+.build/
+.DS_Store
+*.zip

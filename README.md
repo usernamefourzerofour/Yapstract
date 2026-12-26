@@ -1,0 +1,49 @@
+# Yapstract
+
+A podcast player for iPhone and Apple Watch that transcribes new episodes on the phone and writes a short English summary with 3–5 key points. No account and no server.
+
+> **Status:** early development. The app has not been built or released yet.
+
+## How it works
+
+1. Subscribe with an RSS address, an Apple Podcasts link, an OPML file, or the "Import Podcasts" Shortcuts action.
+2. New episodes are downloaded on Wi-Fi: the latest one when you subscribe, then up to 3 per podcast on each refresh.
+3. Apple's `SpeechTranscriber` turns the audio into text with timestamps.
+4. Apple's on-device language model takes notes on each part and writes the summary from the notes. Key points link to the place in the episode.
+5. The feed is newest first, but favourites count as 3 days newer (`FeedRanking.favoriteBoost`).
+
+Audio is deleted when an episode has been played to the end and has a summary. The transcript and summary stay.
+
+## Requirements
+
+iOS 26 and watchOS 26. Summaries need Apple Intelligence (iPhone 15 Pro or newer). The Simulator has no speech transcription, so test that on a phone.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `project.yml` | XcodeGen spec; the `.xcodeproj` and `Info.plist` files are generated from it. |
+| `Core/` | Swift package without Apple UI frameworks: feed parsing, import, ranking, transcript handling, watch messages. Its tests also run on Linux. |
+| `App/` | The iPhone app. `Services/` holds downloading, transcription, summaries, playback and the watch link. |
+| `Watch/` | The watch app: feed, summaries and remote control of playback on the iPhone. |
+
+## Build
+
+```sh
+xcodegen generate && open Yapstract.xcodeproj
+swift test --package-path Core
+```
+
+The Xcode project is generated and not checked in. To run on a device, set your own development team and bundle identifiers in `project.yml`.
+
+## Privacy
+
+The developer collects no data. See the [privacy policy](PRIVACY.md).
+
+## About this project
+
+Yapstract is a hobby project, openly "vibe coded" with the help of AI (Claude by Anthropic) and maintained in spare time. Issues and pull requests are welcome, but responses may be slow.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,88 @@
+import Foundation
+
+public struct TranscriptSegment: Codable, Equatable, Sendable {
+    public var start: TimeInterval
+    public var text: String
+
+    public init(start: TimeInterval, text: String) {
+        self.start = start
+        self.text = text
+    }
+}
+
+public struct Transcript: Codable, Equatable, Sendable {
+    public var segments: [TranscriptSegment]
+
+    public init(segments: [TranscriptSegment]) { self.segments = segments }
+
+    /// Segment indexes that contain the search text, ignoring case and accents.
+    public func matches(_ query: String) -> [Int] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return Array(segments.indices) }
+        return segments.indices.filter {
+            segments[$0].text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+    }
+
+    /// Splits the text into parts the on-device language model has room for, without cutting a segment
+    /// unless the segment alone is too long.
+    public func chunks(maxCharacters: Int) -> [TranscriptSegment] {
+        var result: [TranscriptSegment] = []
+        for segment in segments {
+            for piece in Self.split(segment.text, maxCharacters: maxCharacters) {
+                if let last = result.last, last.text.count + 1 + piece.count <= maxCharacters {
+                    result[result.count - 1].text += " " + piece
+                } else {
+                    result.append(TranscriptSegment(start: segment.start, text: piece))
+                }
+            }
+        }
+        return result
+    }
+
+    static func split(_ text: String, maxCharacters: Int) -> [String] {
+        var pieces: [String] = []
+        var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        while rest.count > maxCharacters {
+            let limit = rest.index(rest.startIndex, offsetBy: maxCharacters)
+            let cut = rest[..<limit].lastIndex(of: " ") ?? limit
+            pieces.append(String(rest[..<cut]))
+            rest = rest[cut...].drop { $0 == " " }
+        }
+        if !rest.isEmpty { pieces.append(String(rest)) }
+        return pieces
+    }
+}
+
+public struct KeyPoint: Codable, Equatable, Hashable, Sendable {
+    public var text: String
+    /// Where in the episode the point comes from, to jump there.
+    public var start: TimeInterval?
+
+    public init(text: String, start: TimeInterval?) {
+        self.text = text
+        self.start = start
+    }
+}
+
+public struct EpisodeSummary: Codable, Equatable, Sendable {
+    public var overview: String
+    public var keyPoints: [KeyPoint]
+    /// True when the language model refused parts of the transcript.
+    public var isPartial: Bool
+
+    public init(overview: String, keyPoints: [KeyPoint], isPartial: Bool) {
+        self.overview = overview
+        self.keyPoints = keyPoints
+        self.isPartial = isPartial
+    }
+}
+
+public enum TimeText {
+    public static func clock(_ seconds: TimeInterval) -> String {
+        let total = Int(max(0, seconds.isFinite ? seconds : 0))
+        let (h, m, s) = (total / 3600, total / 60 % 60, total % 60)
+        let two = { (n: Int) in n < 10 ? "0\(n)" : "\(n)" }
+        return h > 0 ? "\(h):\(two(m)):\(two(s))" : "\(m):\(two(s))"
+    }
+}

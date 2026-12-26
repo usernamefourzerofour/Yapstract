@@ -1,0 +1,177 @@
+import Foundation
+import Observation
+import YapstractCore
+import SwiftData
+
+/// Subscriptions and episodes: subscribing, importing, refreshing and downloading.
+@MainActor @Observable
+final class Library {
+    static let shared = Library()
+
+    let container: ModelContainer
+    var context: ModelContext { container.mainContext }
+    private(set) var isRefreshing = false
+
+    /// Episodes fetched automatically per podcast and refresh, so a long absence does not fill the phone.
+    private let automaticDownloads = 3
+
+    private init() {
+        do {
+            container = try ModelContainer(for: Podcast.self, Episode.self)
+        } catch {
+            fatalError("Could not open the library: \(error)")
+        }
+    }
+
+    struct ImportResult {
+        var added = 0
+        var existing = 0
+        var failed: [String] = []
+
+        var message: String {
+            var parts = ["\(added) added"]
+            if existing > 0 { parts.append("\(existing) already in your library") }
+            if !failed.isEmpty { parts.append("could not add:\n" + failed.joined(separator: "\n")) }
+            return parts.joined(separator: ", ")
+        }
+    }
+
+    enum ImportError: LocalizedError {
+        case nothingFound
+        var errorDescription: String? { "No podcast links found in the text." }
+    }
+
+    /// Accepts an OPML file's text, feed addresses and Apple Podcasts links.
+    func importSubscriptions(from text: String) async throws -> ImportResult {
+        let source = SubscriptionImport(text: text)
+        guard !source.isEmpty else { throw ImportError.nothingFound }
+        var result = ImportResult()
+        var urls = source.feedURLs
+        for start in stride(from: 0, to: source.appleIDs.count, by: 100) {
+            let ids = Array(source.appleIDs[start..<min(start + 100, source.appleIDs.count)])
+            let (data, _) = try await URLSession.shared.data(from: AppleLookup.requestURL(ids: ids))
+            let found = try AppleLookup.feedURLs(from: data)
+            if found.count < ids.count { result.failed.append("\(ids.count - found.count) shows without a public feed") }
+            urls += found
+        }
+        for url in urls {
+            do {
+                if try await subscribe(to: url) { result.added += 1 } else { result.existing += 1 }
+            } catch {
+                result.failed.append("\(url.absoluteString): \(error.localizedDescription)")
+            }
+        }
+        return result
+    }
+
+    /// Returns false when the podcast is already in the library.
+    private func subscribe(to url: URL) async throws -> Bool {
+        guard !allPodcasts().contains(where: { $0.feedURL == url }) else { return false }
+        let feed = try await Self.fetch(url)
+        guard !allPodcasts().contains(where: { $0.feedURL == url }) else { return false }
+        let podcast = Podcast(feedURL: url, title: feed.title.isEmpty ? url.host() ?? url.absoluteString : feed.title,
+                              author: feed.author, artworkURL: feed.artworkURL, language: feed.language ?? "en")
+        context.insert(podcast)
+        let new = merge(feed, into: podcast)
+        // Only the latest episode of a new subscription, not the back catalogue.
+        if let latest = new.max(by: { $0.published < $1.published }) { download(latest, automatic: true) }
+        save()
+        return true
+    }
+
+    func refresh() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        for podcast in allPodcasts() {
+            guard !Task.isCancelled else { break }
+            guard let feed = try? await Self.fetch(podcast.feedURL), !podcast.isDeleted, podcast.modelContext != nil else { continue }
+            podcast.artworkURL = feed.artworkURL ?? podcast.artworkURL
+            let new = merge(feed, into: podcast).sorted { $0.published > $1.published }
+            new.prefix(automaticDownloads).forEach { download($0, automatic: true) }
+        }
+        save()
+        Processor.shared.start()
+    }
+
+    private nonisolated static func fetch(_ url: URL) async throws -> ParsedFeed {
+        let request = URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 20)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
+        return try FeedParser.parse(data)
+    }
+
+    /// Adds the episodes that are not in the library yet and returns them.
+    private func merge(_ feed: ParsedFeed, into podcast: Podcast) -> [Episode] {
+        var known = Set(podcast.episodes.map(\.guid))
+        var new: [Episode] = []
+        for parsed in feed.episodes {
+            guard let audio = parsed.audioURL, known.insert(parsed.guid).inserted else { continue }
+            let episode = Episode(id: podcast.feedURL.absoluteString + "|" + parsed.guid, guid: parsed.guid,
+                                  title: parsed.title, published: parsed.published ?? .now,
+                                  duration: parsed.duration, notes: parsed.notes, audioURL: audio)
+            context.insert(episode)
+            episode.podcast = podcast
+            new.append(episode)
+        }
+        return new
+    }
+
+    // MARK: Episodes
+
+    func allPodcasts() -> [Podcast] { (try? context.fetch(FetchDescriptor<Podcast>())) ?? [] }
+
+    func episode(id: String) -> Episode? {
+        var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try? context.fetch(descriptor).first
+    }
+
+    func episodes(in stages: [Episode.Stage]) -> [Episode] {
+        let names = stages.map(\.rawValue)
+        return (try? context.fetch(FetchDescriptor<Episode>(predicate: #Predicate { names.contains($0.stageName) },
+                                                            sortBy: [SortDescriptor(\.published, order: .reverse)]))) ?? []
+    }
+
+    /// The feed: every podcast's episodes with favourites ranked higher.
+    static func ranked(_ episodes: [Episode]) -> [Episode] {
+        FeedRanking.sorted(episodes, published: \.published, isFavorite: { $0.podcast?.isFavorite ?? false })
+    }
+
+    /// Downloads if needed, then transcribes and summarises.
+    func download(_ episode: Episode, automatic: Bool = false) {
+        if episode.localFile != nil || episode.transcriptData != nil {
+            episode.stage = .waiting
+            save()
+            Processor.shared.start()
+        } else {
+            episode.stage = .downloading
+            save()
+            Downloader.shared.start(id: episode.id, url: episode.audioURL, wifiOnly: automatic)
+        }
+    }
+
+    func removeAudio(of episode: Episode) {
+        Downloader.shared.cancel(id: episode.id)
+        if let file = episode.localFile { try? FileManager.default.removeItem(at: file) }
+        episode.fileName = nil
+        if episode.transcriptData == nil { episode.stage = .new }
+        save()
+    }
+
+    func unsubscribe(_ podcast: Podcast) {
+        for episode in podcast.episodes {
+            if Player.shared.episode?.id == episode.id { Player.shared.stop() }
+            removeAudio(of: episode)
+        }
+        context.delete(podcast)
+        save()
+    }
+
+    func save() {
+        do { try context.save() } catch { print("Saving failed: \(error)") }
+        WatchBridge.shared.update()
+    }
+}

@@ -1,0 +1,74 @@
+import Foundation
+
+/// Downloads audio in a background session, so downloads go on while the app is suspended.
+final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    static let shared = Downloader()
+    static let sessionID = "dk.erik.yapstract.downloads"
+
+    /// Set by the app delegate when iOS wakes the app for this session. Main thread only.
+    var backgroundCompletion: (() -> Void)?
+
+    private lazy var session: URLSession = {
+        let configuration = URLSessionConfiguration.background(withIdentifier: Self.sessionID)
+        configuration.sessionSendsLaunchEvents = true
+        return URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+    }()
+
+    /// Reconnects to downloads that ran while the app was closed, and restarts the ones that were lost.
+    @MainActor func resume() async {
+        let running = Set(await session.allTasks.compactMap(\.taskDescription))
+        for episode in Library.shared.episodes(in: [.downloading]) where !running.contains(episode.id) {
+            start(id: episode.id, url: episode.audioURL, wifiOnly: true)
+        }
+    }
+
+    func start(id: String, url: URL, wifiOnly: Bool) {
+        var request = URLRequest(url: url)
+        request.allowsExpensiveNetworkAccess = !wifiOnly
+        request.allowsConstrainedNetworkAccess = !wifiOnly
+        let task = session.downloadTask(with: request)
+        task.taskDescription = id
+        task.resume()
+    }
+
+    func cancel(id: String) {
+        session.getAllTasks { tasks in
+            tasks.filter { $0.taskDescription == id }.forEach { $0.cancel() }
+        }
+    }
+
+    // The delegate queue is the main queue.
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let id = downloadTask.taskDescription else { return }
+        let response = downloadTask.response as? HTTPURLResponse
+        MainActor.assumeIsolated {
+            guard let episode = Library.shared.episode(id: id) else { return }
+            do {
+                if let response, !(200..<300).contains(response.statusCode) { throw URLError(.badServerResponse) }
+                let type = (episode.audioURL.pathExtension.isEmpty ? "mp3" : episode.audioURL.pathExtension).lowercased()
+                let name = UUID().uuidString + "." + type
+                try FileManager.default.moveItem(at: location, to: AudioFiles.folder.appending(path: name))
+                episode.fileName = name
+                episode.stage = .waiting
+            } catch {
+                episode.fail(error)
+            }
+            Library.shared.save()
+            Processor.shared.start()
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error, (error as? URLError)?.code != .cancelled, let id = task.taskDescription else { return }
+        MainActor.assumeIsolated {
+            Library.shared.episode(id: id)?.fail(error)
+            Library.shared.save()
+        }
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        backgroundCompletion?()
+        backgroundCompletion = nil
+    }
+}

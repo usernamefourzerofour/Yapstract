@@ -1,0 +1,107 @@
+import Foundation
+import YapstractCore
+import SwiftData
+
+@Model
+final class Podcast {
+    @Attribute(.unique) var feedURL: URL
+    var title: String
+    var author: String
+    var artworkURL: URL?
+    /// Spoken language, as an identifier like "en" or "da-DK". From the feed; the user can correct it.
+    var language: String
+    var isFavorite = false
+    @Relationship(deleteRule: .cascade, inverse: \Episode.podcast) var episodes: [Episode] = []
+
+    init(feedURL: URL, title: String, author: String, artworkURL: URL?, language: String) {
+        self.feedURL = feedURL
+        self.title = title
+        self.author = author
+        self.artworkURL = artworkURL
+        self.language = language
+    }
+}
+
+@Model
+final class Episode {
+    enum Stage: String {
+        case new, downloading, waiting, transcribing, summarizing, done, failed
+    }
+
+    @Attribute(.unique) var id: String
+    var guid: String
+    var title: String
+    var published: Date
+    var duration: TimeInterval?
+    var notes: String
+    var audioURL: URL
+    var podcast: Podcast?
+
+    var position: TimeInterval = 0
+    var isPlayed = false
+    /// File name inside `AudioFiles.folder`; nil when the audio is not on the phone.
+    var fileName: String?
+    var stageName = Stage.new.rawValue
+    var failure: String?
+    @Attribute(.externalStorage) var transcriptData: Data?
+    var summaryData: Data?
+
+    init(id: String, guid: String, title: String, published: Date, duration: TimeInterval?, notes: String, audioURL: URL) {
+        self.id = id
+        self.guid = guid
+        self.title = title
+        self.published = published
+        self.duration = duration
+        self.notes = notes
+        self.audioURL = audioURL
+    }
+
+    var stage: Stage {
+        get { Stage(rawValue: stageName) ?? .new }
+        set {
+            stageName = newValue.rawValue
+            if newValue != .failed { failure = nil }
+        }
+    }
+
+    var transcript: Transcript? {
+        get { transcriptData.flatMap { try? JSONDecoder().decode(Transcript.self, from: $0) } }
+        set { transcriptData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    var summary: EpisodeSummary? {
+        get { summaryData.flatMap { try? JSONDecoder().decode(EpisodeSummary.self, from: $0) } }
+        set { summaryData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    var localFile: URL? { fileName.map { AudioFiles.folder.appending(path: $0) } }
+
+    func fail(_ error: Error) {
+        stage = .failed
+        failure = error.localizedDescription
+    }
+
+    var statusText: String {
+        switch stage {
+        case .new: ""
+        case .downloading: "Downloading"
+        case .waiting: "Waiting for summary"
+        case .transcribing: "Transcribing"
+        case .summarizing: "Summarising"
+        case .done: "Summary ready"
+        case .failed: "Needs attention"
+        }
+    }
+}
+
+enum AudioFiles {
+    static let folder: URL = {
+        var url = URL.applicationSupportDirectory.appending(path: "Audio", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        // Audio can be downloaded again, so keep it out of the iCloud backup.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+        return url
+    }()
+}

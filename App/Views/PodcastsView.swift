@@ -1,0 +1,175 @@
+import Speech
+import SwiftData
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct PodcastsView: View {
+    @Query(sort: \Podcast.title) private var podcasts: [Podcast]
+    @State private var showsAdd = false
+    @State private var toRemove: Podcast?
+
+    private var sorted: [Podcast] { podcasts.filter(\.isFavorite) + podcasts.filter { !$0.isFavorite } }
+
+    var body: some View {
+        List(sorted) { podcast in
+            NavigationLink(value: podcast) {
+                HStack(spacing: 12) {
+                    Artwork(url: podcast.artworkURL, size: 56)
+                    VStack(alignment: .leading) {
+                        Text(podcast.title).font(.headline).lineLimit(2)
+                        Text(podcast.author).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    FavoriteButton(podcast: podcast).buttonStyle(.borderless)
+                }
+            }
+            .swipeActions {
+                Button("Unsubscribe", systemImage: "trash") { toRemove = podcast }.tint(.red)
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("Podcasts")
+        .toolbar { Button("Add podcasts", systemImage: "plus") { showsAdd = true } }
+        .overlay {
+            if podcasts.isEmpty {
+                ContentUnavailableView("No podcasts yet", systemImage: "square.stack", description: Text("Tap + to add some."))
+            }
+        }
+        .sheet(isPresented: $showsAdd) { AddPodcastsView() }
+        .alert("Unsubscribe from \(toRemove?.title ?? "")?", isPresented: Binding { toRemove != nil } set: { if !$0 { toRemove = nil } },
+               presenting: toRemove) { podcast in
+            Button("Unsubscribe", role: .destructive) { Library.shared.unsubscribe(podcast) }
+        } message: { _ in
+            Text("Its downloads, transcripts and summaries are deleted.")
+        }
+    }
+}
+
+struct FavoriteButton: View {
+    let podcast: Podcast
+
+    var body: some View {
+        Button(podcast.isFavorite ? "Remove from favourites" : "Add to favourites",
+               systemImage: podcast.isFavorite ? "star.fill" : "star") {
+            podcast.isFavorite.toggle()
+            Library.shared.save()
+        }
+        .labelStyle(.iconOnly)
+        .tint(.yellow)
+    }
+}
+
+struct PodcastView: View {
+    @Bindable var podcast: Podcast
+    @State private var languages: [String] = []
+
+    private var episodes: [Episode] { podcast.episodes.sorted { $0.published > $1.published } }
+
+    var body: some View {
+        List {
+            Section {
+                HStack(spacing: 16) {
+                    Artwork(url: podcast.artworkURL, size: 96)
+                    VStack(alignment: .leading) {
+                        Text(podcast.title).font(.title3.bold())
+                        Text(podcast.author).foregroundStyle(.secondary)
+                    }
+                }
+                if !languages.isEmpty {
+                    Picker("Spoken language", selection: $podcast.language) {
+                        ForEach(options, id: \.self) { Text(name(of: $0)).tag($0) }
+                    }
+                    .onChange(of: podcast.language) { Library.shared.save() }
+                }
+            }
+            Section("Episodes") {
+                ForEach(episodes) { episode in
+                    NavigationLink(value: episode) { EpisodeRow(episode: episode, showsPodcast: false) }
+                        .episodeActions(episode)
+                }
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { FavoriteButton(podcast: podcast) }
+        .task { languages = await SpeechTranscriber.supportedLocales.map { $0.identifier(.bcp47) } }
+    }
+
+    /// The feed's own value stays in the list, also when it is not one of the supported ones.
+    private var options: [String] {
+        (languages + (languages.contains(podcast.language) ? [] : [podcast.language])).sorted { name(of: $0) < name(of: $1) }
+    }
+
+    private func name(of code: String) -> String { Locale.current.localizedString(forIdentifier: code) ?? code }
+}
+
+struct AddPodcastsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var isWorking = false
+    @State private var showsFiles = false
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("https://…", text: $text, axis: .vertical)
+                        .lineLimit(3...8)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("links")
+                    Button("Add") { importText(text) }
+                        .disabled(isWorking || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } header: {
+                    Text("Links")
+                } footer: {
+                    Text("Paste one or more RSS feeds or Apple Podcasts links. In Apple Podcasts, open a show and choose Share › Copy Link.")
+                }
+                Section {
+                    Button("Choose an OPML file") { showsFiles = true }.disabled(isWorking)
+                } footer: {
+                    Text("Most podcast apps can export your subscriptions as an OPML file.")
+                }
+                Section("All your Apple Podcasts shows") {
+                    Text("Apple Podcasts does not let other apps read your library, but a shortcut can. In the Shortcuts app, make a shortcut that gets the podcasts from your library, gets their feed URLs, and passes them to Yapstract's Import Podcasts action.")
+                        .font(.subheadline)
+                }
+            }
+            .navigationTitle("Add podcasts")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                if isWorking { ToolbarItem(placement: .confirmationAction) { ProgressView() } }
+            }
+            .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.xml, .text, UTType(filenameExtension: "opml") ?? .data]) { result in
+                do {
+                    let url = try result.get()
+                    let hasAccess = url.startAccessingSecurityScopedResource()
+                    defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+                    importText(String(decoding: try Data(contentsOf: url), as: UTF8.self))
+                } catch {
+                    message = error.localizedDescription
+                }
+            }
+            .alert("Import", isPresented: Binding { message != nil } set: { if !$0 { message = nil } }) {
+                Button("OK") {}
+            } message: {
+                Text(message ?? "")
+            }
+        }
+    }
+
+    private func importText(_ source: String) {
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                let result = try await Library.shared.importSubscriptions(from: source)
+                if result.failed.isEmpty, result.added > 0 { dismiss() } else { message = result.message }
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
+}
