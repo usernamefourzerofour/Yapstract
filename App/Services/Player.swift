@@ -8,7 +8,7 @@ final class Player {
     static let shared = Player()
     static let rates: [Float] = [0.8, 1, 1.2, 1.5, 1.8, 2]
 
-    enum SleepTimer: Equatable {
+    enum SleepTimer: Hashable {
         case at(Date)
         case endOfEpisode
     }
