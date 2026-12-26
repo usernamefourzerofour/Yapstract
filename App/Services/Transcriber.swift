@@ -4,8 +4,10 @@ import Speech
 
 /// Speech to text on the phone. Another engine, such as WhisperKit, can take Apple's place here.
 protocol Transcriber: Sendable {
+    /// Goes on from the end of `done`, and passes what is done to `save` now and then.
     /// Reports how much of the audio has been heard, from 0 to 1.
-    func transcribe(_ file: URL, language: String, progress: @escaping @Sendable (Double) -> Void) async throws -> Transcript
+    func transcribe(_ file: URL, after done: PartialTranscript, save: @escaping @Sendable (PartialTranscript) async -> Void,
+                    progress: @escaping @Sendable (Double) -> Void) async throws -> Transcript
 }
 
 enum TranscriptionError: LocalizedError {
@@ -26,7 +28,9 @@ enum TranscriptionError: LocalizedError {
 }
 
 struct AppleTranscriber: Transcriber {
-    func transcribe(_ file: URL, language: String, progress: @escaping @Sendable (Double) -> Void) async throws -> Transcript {
+    func transcribe(_ file: URL, after done: PartialTranscript, save: @escaping @Sendable (PartialTranscript) async -> Void,
+                    progress: @escaping @Sendable (Double) -> Void) async throws -> Transcript {
+        let language = done.language
         guard SpeechTranscriber.isAvailable else { throw TranscriptionError.unavailable }
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: language)) else {
             throw TranscriptionError.unsupportedLanguage(language)
@@ -42,26 +46,44 @@ struct AppleTranscriber: Transcriber {
         let length = Double(audio.length) / audio.processingFormat.sampleRate
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let collector = Task {
-            var segments: [TranscriptSegment] = []
-            for try await result in transcriber.results where result.isFinal {
-                let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty { segments.append(TranscriptSegment(start: result.range.start.seconds, text: text)) }
-                if length > 0 { progress(result.range.end.seconds / length) }
+            var partial = done
+            var lastSave = Date.now
+            var offset: TimeInterval?
+            do {
+                for try await result in transcriber.results where result.isFinal {
+                    // The times count from the start of the file. If they should count from where this run started, move them.
+                    if offset == nil { offset = result.range.start.seconds < done.end - 5 ? done.end : 0 }
+                    let end = result.range.end.seconds + (offset ?? 0)
+                    partial.add(String(result.text.characters), from: result.range.start.seconds + (offset ?? 0), to: end)
+                    if length > 0 { progress(end / length) }
+                    if Date.now.timeIntervalSince(lastSave) > 15 {
+                        lastSave = .now
+                        await save(partial)
+                    }
+                }
+            } catch {
+                await save(partial)
+                throw error
             }
-            return segments
+            // Also when the run was stopped: then this is where the next one goes on.
+            await save(partial)
+            return partial.segments
         }
 
         return try await withTaskCancellationHandler {
             do {
-                if let end = try await analyzer.analyzeSequence(from: audio) {
+                if done.end > 0 {
+                    try await resume(audio, from: done.end, with: analyzer, transcriber)
+                } else if let end = try await analyzer.analyzeSequence(from: audio) {
                     try await analyzer.finalizeAndFinish(through: end)
                 } else {
                     await analyzer.cancelAndFinishNow()
                 }
                 try Task.checkCancellation()
             } catch {
-                collector.cancel()
                 await analyzer.cancelAndFinishNow()
+                // Lets it save what it has heard.
+                _ = try? await collector.value
                 throw error
             }
             let segments = try await collector.value
@@ -70,5 +92,17 @@ struct AppleTranscriber: Transcriber {
         } onCancel: {
             Task { await analyzer.cancelAndFinishNow() }
         }
+    }
+
+    private func resume(_ audio: AVAudioFile, from start: TimeInterval, with analyzer: SpeechAnalyzer, _ transcriber: SpeechTranscriber) async throws {
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
+              let slices = AudioSlices(file: audio, from: start, format: format) else { throw TranscriptionError.unavailable }
+        while !slices.isAtEnd {
+            try Task.checkCancellation()
+            // Waiting after each slice keeps the engine from holding hours of audio in memory.
+            let end = try await analyzer.analyzeSequence(slices.next(seconds: 300))
+            try await analyzer.finalize(through: end)
+        }
+        try await analyzer.finalizeAndFinishThroughEndOfInput()
     }
 }

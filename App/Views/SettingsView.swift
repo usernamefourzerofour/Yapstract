@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var connection = Connection.shared
     @State private var library = Library.shared
+    @State private var power = Power.shared
     @State private var size: Int64 = 0
     @State private var export: URL?
     @State private var confirmsRemoval = false
@@ -28,6 +29,14 @@ struct SettingsView: View {
                     Text("Automatic downloads")
                 } footer: {
                     Text("When this is off, new episodes wait for Wi-Fi. An hour of audio is often 50 MB or more. Playing an episode, or downloading it yourself, always uses the connection you have.")
+                }
+                .listRowBackground(Theme.bubble)
+                Section {
+                    Toggle("Only when charging", isOn: $power.onlyWhenCharging)
+                } header: {
+                    Text("Summaries")
+                } footer: {
+                    Text("Transcribing and summarising happen on this iPhone and use battery. They always pause in Low Power Mode. An episode you start yourself runs right away.")
                 }
                 .listRowBackground(Theme.bubble)
                 Section {

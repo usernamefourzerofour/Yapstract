@@ -92,10 +92,13 @@ struct EpisodeView: View {
                     Button("Try again", systemImage: "arrow.clockwise") { Library.shared.download(episode) }
                 default:
                     HStack(spacing: 12) {
-                        if episode.progress == nil { ProgressView() }
+                        if episode.progress == nil, !episode.isWaitingForPower { ProgressView() }
                         EpisodeProgress(episode: episode)
                     }
                     .padding(.vertical, 4)
+                    if episode.isWaitingForPower {
+                        Button("Start now", systemImage: "bolt.fill") { Library.shared.download(episode) }
+                    }
                 }
             }
         } header: {

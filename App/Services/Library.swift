@@ -273,22 +273,25 @@ final class Library {
 
     /// Downloads if needed, then transcribes and summarises.
     func download(_ episode: Episode, automatic: Bool = false) {
+        episode.isAutomaticDownload = automatic
         if episode.localFile != nil || episode.transcriptData != nil {
             episode.stage = .waiting
             save()
             Processor.shared.start()
         } else {
             episode.stage = .downloading
-            episode.isAutomaticDownload = automatic
             save()
             Downloader.shared.start(id: episode.id, url: episode.audioURL, automatic: automatic)
         }
+        if !automatic { Processor.shared.continueInBackground(episode) }
     }
 
     func removeAudio(of episode: Episode) {
         Downloader.shared.cancel(id: episode.id)
         if let file = episode.localFile { try? FileManager.default.removeItem(at: file) }
         episode.fileName = nil
+        // The next download can have other advertisements, and then the times do not fit.
+        episode.partialTranscriptData = nil
         if episode.transcriptData == nil { episode.stage = .new }
         save()
     }

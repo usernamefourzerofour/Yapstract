@@ -48,11 +48,14 @@ final class Episode {
     /// File name inside `AudioFiles.folder`; nil when the audio is not on the phone.
     var fileName: String?
     var stageName = Stage.new.rawValue
-    /// Started by the app, not by a tap. Such downloads may have to wait for Wi-Fi.
+    /// Started by the app, not by a tap. Such work may have to wait for Wi-Fi or the charger.
     var isAutomaticDownload = true
     var failure: String?
     @Attribute(.externalStorage) var transcriptData: Data?
     var summaryData: Data?
+    /// Unfinished work, saved bit by bit so it goes on after an interruption.
+    @Attribute(.externalStorage) var partialTranscriptData: Data?
+    var partialNotesData: Data?
     var chaptersData: Data?
     var noteLinksData: Data?
     var chaptersURL: URL?
@@ -87,6 +90,16 @@ final class Episode {
         set { summaryData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
+    var partialTranscript: PartialTranscript? {
+        get { partialTranscriptData.flatMap { try? JSONDecoder().decode(PartialTranscript.self, from: $0) } }
+        set { partialTranscriptData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    var partialNotes: PartialNotes? {
+        get { partialNotesData.flatMap { try? JSONDecoder().decode(PartialNotes.self, from: $0) } }
+        set { partialNotesData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
     var noteLinks: [NoteText.Link] {
         get { noteLinksData.flatMap { try? JSONDecoder().decode([NoteText.Link].self, from: $0) } ?? [] }
         set { noteLinksData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
@@ -115,12 +128,16 @@ final class Episode {
         stage == .transcribing || stage == .summarizing ? Processor.shared.progress : nil
     }
 
+    /// Waits for the charger, or for Low Power Mode to end.
+    @MainActor var isWaitingForPower: Bool { stage == .waiting && isAutomaticDownload && !Power.shared.allowsAutomaticWork }
+
     @MainActor var statusText: String {
         switch stage {
         case .new: ""
         case .downloading:
             isAutomaticDownload && Connection.shared.isExpensive && !Connection.shared.usesCellularData ? "Waiting for Wi-Fi" : "Downloading"
-        case .waiting: "Waiting for summary"
+        case .waiting:
+            !isWaitingForPower ? "Waiting for summary" : Power.shared.isLow ? "Paused in Low Power Mode" : "Waiting for the charger"
         case .transcribing: "Listening for you"
         case .summarizing: "Summarising"
         case .done: "Summary ready"

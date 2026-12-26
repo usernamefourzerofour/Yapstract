@@ -8,6 +8,9 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
     /// Set by the app delegate when iOS wakes the app for this session. Main thread only.
     var backgroundCompletion: (() -> Void)?
 
+    /// How far the running downloads are, from 0 to 1. Main thread only.
+    private(set) var progress: [String: Double] = [:]
+
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.background(withIdentifier: Self.sessionID)
         configuration.sessionSendsLaunchEvents = true
@@ -49,8 +52,15 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
 
     // The delegate queue is the main queue.
 
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        guard let id = downloadTask.taskDescription, totalBytesExpectedToWrite > 0 else { return }
+        progress[id] = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = downloadTask.taskDescription else { return }
+        progress[id] = nil
         let response = downloadTask.response as? HTTPURLResponse
         MainActor.assumeIsolated {
             guard let episode = Library.shared.episode(id: id) else { return }

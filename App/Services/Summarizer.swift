@@ -39,38 +39,35 @@ enum SummaryError: LocalizedError {
 /// Summarises with Apple's on-device model. Its context is small (4,096 tokens), so an episode is read in
 /// parts: notes are taken on each part, and the summary is written from the notes.
 struct Summarizer {
-    private struct Section {
-        var start: TimeInterval
-        var text: String
-    }
-
     private let maxCharacters = 6_000
     private let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
 
-    func summarize(_ transcript: YapstractCore.Transcript, title: String, podcast: String,
-                   progress: @Sendable (Double) -> Void) async throws -> EpisodeSummary {
+    /// Goes on from `done`, and passes the notes to `save` after each part.
+    func summarize(_ transcript: YapstractCore.Transcript, title: String, podcast: String, after done: PartialNotes?,
+                   save: @Sendable (PartialNotes) async -> Void, progress: @Sendable (Double) -> Void) async throws -> EpisodeSummary {
         try checkAvailability()
-        var isPartial = false
-        var sections: [Section] = []
+        var read = done.flatMap { $0.chunkSize == maxCharacters ? $0 : nil } ?? PartialNotes(chunkSize: maxCharacters)
         let chunks = transcript.chunks(maxCharacters: maxCharacters)
-        for (index, chunk) in chunks.enumerated() {
+        for (index, chunk) in chunks.enumerated().dropFirst(read.chunksRead) {
             // One extra step for writing the summary from the notes.
             progress(Double(index) / Double(chunks.count + 1))
             let notes = try await self.notes(on: chunk.text)
-            isPartial = isPartial || notes.isPartial
-            if !notes.text.isEmpty { sections.append(Section(start: chunk.start, text: notes.text)) }
+            read.add(notes.text, start: chunk.start, isPartial: notes.isPartial)
+            await save(read)
         }
         progress(Double(chunks.count) / Double(chunks.count + 1))
+        var sections = read.sections
+        var isPartial = read.isPartial
         guard !sections.isEmpty else { throw SummaryError.refused }
 
         // Very long episodes: take notes on the notes until they fit in one prompt.
         while sections.count > 1, sections.map(\.text.count).reduce(0, +) > maxCharacters {
-            var shorter: [Section] = []
+            var shorter: [TranscriptSegment] = []
             for start in stride(from: 0, to: sections.count, by: 3) {
                 let group = sections[start..<min(start + 3, sections.count)]
                 let notes = try await self.notes(on: group.map(\.text).joined(separator: "\n"))
                 isPartial = isPartial || notes.isPartial
-                if !notes.text.isEmpty { shorter.append(Section(start: group.first!.start, text: notes.text)) }
+                if !notes.text.isEmpty { shorter.append(TranscriptSegment(start: group.first!.start, text: notes.text)) }
             }
             guard !shorter.isEmpty else { throw SummaryError.refused }
             sections = shorter

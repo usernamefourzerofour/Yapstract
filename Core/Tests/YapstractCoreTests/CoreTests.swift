@@ -105,6 +105,27 @@ private let sample = """
     }
 }
 
+@Suite struct UnfinishedWorkTests {
+    @Test func transcriptGoesOnWhereItStopped() throws {
+        var partial = PartialTranscript(language: "en")
+        partial.add(" One ", from: 0, to: 4)
+        partial.add("", from: 4, to: 6)
+        partial = try JSONDecoder().decode(PartialTranscript.self, from: JSONEncoder().encode(partial))
+        #expect(partial.end == 6)
+        partial.add("One", from: 0, to: 4)
+        partial.add("Two", from: 6, to: 9)
+        #expect(partial.segments == [.init(start: 0, text: "One"), .init(start: 6, text: "Two")])
+    }
+
+    @Test func refusedChunksCountAsRead() {
+        var notes = PartialNotes(chunkSize: 100)
+        notes.add("A", start: 0, isPartial: false)
+        notes.add("", start: 10, isPartial: true)
+        notes.add("B", start: 20, isPartial: false)
+        #expect(notes.chunksRead == 3 && notes.isPartial && notes.sections.map(\.start) == [0, 20])
+    }
+}
+
 @Suite struct PlainSummaryTests {
     @Test func readsOverviewAndPoints() {
         let result = PlainSummary.parse("Two hosts talk.\nThey disagree.\n\n1: First point.\n- [2] Second point.\n**Section 3:** Third")
