@@ -65,7 +65,10 @@ final class Player {
         if episode?.id != new.id {
             savePosition()
             episode = new
-            new.queuePosition = nil
+            if new.queuePosition != nil {
+                new.queuePosition = nil
+                Library.shared.save()
+            }
             duration = new.duration ?? 0
             time = start ?? new.position
             chapters = new.chapters

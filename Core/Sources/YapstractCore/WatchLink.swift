@@ -31,12 +31,33 @@ public struct WatchState: Codable, Equatable, Sendable {
     public var isPlaying: Bool
     /// The speed chosen on the iPhone.
     public var rate: Float?
+    /// What plays next, in order. Optional for the same reason as `audioURL`.
+    public var queue: [Item]?
 
-    public init(items: [Item] = [], nowPlaying: Item? = nil, isPlaying: Bool = false, rate: Float? = nil) {
+    public init(items: [Item] = [], nowPlaying: Item? = nil, isPlaying: Bool = false, rate: Float? = nil,
+                queue: [Item]? = nil) {
         self.items = items
         self.nowPlaying = nowPlaying
         self.isPlaying = isPlaying
         self.rate = rate
+        self.queue = queue
+    }
+
+    /// Shows a change made on the watch at once, before the iPhone has answered.
+    public mutating func apply(_ command: WatchCommand) {
+        var queue = queue ?? []
+        switch command {
+        case .queue(let id):
+            guard !queue.contains(where: { $0.id == id }),
+                  let item = (items + [nowPlaying].compactMap { $0 }).first(where: { $0.id == id }) else { return }
+            queue.append(item)
+        case .unqueue(let id): queue.removeAll { $0.id == id }
+        case .finished(let id):
+            queue.removeAll { $0.id == id }
+            items.removeAll { $0.id == id }
+        default: return
+        }
+        self.queue = queue
     }
 
     /// WatchConnectivity refuses a context over about 64 KB, so the last items are dropped until it fits.
@@ -58,4 +79,6 @@ public enum WatchCommand: Codable, Equatable, Sendable {
     /// What was heard on the watch itself.
     case progress(id: String, position: TimeInterval)
     case finished(id: String)
+    case queue(id: String)
+    case unqueue(id: String)
 }

@@ -3,7 +3,7 @@ import MediaPlayer
 import Observation
 import YapstractCore
 
-/// Streams an episode and plays it on the watch itself: through its speaker or connected headphones.
+/// Plays an episode, downloaded or streamed, on the watch itself: through its speaker or connected headphones.
 @MainActor @Observable
 final class WatchPlayer {
     static let shared = WatchPlayer()
@@ -46,10 +46,11 @@ final class WatchPlayer {
     // MARK: Controls
 
     func play(_ new: WatchState.Item, at start: TimeInterval? = nil) {
-        guard let url = new.audioURL else { return }
+        guard let url = WatchDownloads.shared.file(of: new.id) ?? new.audioURL else { return }
         if item?.id != new.id {
             savePosition()
             item = new
+            if PhoneLink.shared.isQueued(new.id) { PhoneLink.shared.setQueued(false, id: new.id) }
             duration = 0
             time = start ?? PhoneLink.shared.position(of: new)
             let audio = AVPlayerItem(url: url)
@@ -125,13 +126,22 @@ final class WatchPlayer {
     private func savePosition() {
         guard let item else { return }
         lastSave = .now
+        WatchDownloads.shared.setPosition(time, of: item.id)
         PhoneLink.shared.report(.progress(id: item.id, position: time), for: item.id)
     }
 
     private func finished() {
         guard let item else { return }
         PhoneLink.shared.report(.finished(id: item.id), for: item.id)
-        unload()
+        let next = PhoneLink.shared.state.queue?.first { $0.id != item.id }
+        if let next {
+            // Without `unload`, so the watch keeps the app running between the two.
+            self.item = nil
+            play(next)
+        } else {
+            unload()
+        }
+        WatchDownloads.shared.remove(item.id)
     }
 
     private func unload() {

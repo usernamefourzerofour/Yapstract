@@ -208,9 +208,22 @@ private let sample = """
         #expect(state.items.first?.audioURL == nil && state.rate == nil)
     }
 
+    @Test func queueChangesShowAtOnce() {
+        let item = { (id: String) in WatchState.Item(id: id, title: id, podcast: "P", status: "", overview: nil, keyPoints: []) }
+        var state = WatchState(items: ["a", "b", "c"].map(item))
+        state.apply(.queue(id: "b"))
+        state.apply(.queue(id: "a"))
+        state.apply(.queue(id: "b"))
+        state.apply(.queue(id: "unknown"))
+        #expect(state.queue?.map(\.id) == ["b", "a"])
+        state.apply(.unqueue(id: "b"))
+        state.apply(.finished(id: "a"))
+        #expect(state.queue?.isEmpty == true && state.items.map(\.id) == ["b", "c"])
+    }
+
     @Test func commandsRoundTrip() throws {
         for command in [WatchCommand.play(id: "a", at: 12), .play(id: "a", at: nil), .togglePlayback, .skip(-15), .pause,
-                        .progress(id: "a", position: 7), .finished(id: "a")] {
+                        .progress(id: "a", position: 7), .finished(id: "a"), .queue(id: "a"), .unqueue(id: "a")] {
             #expect(try JSONDecoder().decode(WatchCommand.self, from: JSONEncoder().encode(command)) == command)
         }
     }

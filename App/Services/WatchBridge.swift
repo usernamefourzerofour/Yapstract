@@ -32,8 +32,16 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
                                                   sortBy: [SortDescriptor(\.published, order: .reverse)])
         descriptor.fetchLimit = 100
         let episodes = Library.ranked((try? Library.shared.context.fetch(descriptor)) ?? []).prefix(25)
+        let sent = Set(episodes.map(\.id))
+        let queue = Library.shared.queue.prefix(30).map { episode in
+            var item = Self.item(episode)
+            // The watch has the summary from the feed; twice would take up the little space there is.
+            if sent.contains(episode.id) { (item.overview, item.keyPoints) = (nil, []) }
+            return item
+        }
         let state = WatchState(items: episodes.map(Self.item), nowPlaying: Player.shared.episode.map(Self.item),
-                               isPlaying: Player.shared.isPlaying, rate: Player.shared.rate)
+                               isPlaying: Player.shared.isPlaying, rate: Player.shared.rate,
+                               queue: queue)
         do {
             try session.updateApplicationContext(["state": state.encoded()])
         } catch {
@@ -59,6 +67,11 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
             if let episode = Library.shared.episode(id: id) { Player.shared.adopt(position, for: episode) }
         case .finished(let id):
             if let episode = Library.shared.episode(id: id) { Player.shared.markPlayed(episode) }
+        case .queue(let id):
+            if let episode = Library.shared.episode(id: id), episode.queuePosition == nil { Library.shared.addToQueue(episode) }
+        case .unqueue(let id):
+            Library.shared.episode(id: id)?.queuePosition = nil
+            Library.shared.save()
         }
     }
 
