@@ -8,7 +8,14 @@ final class Player {
     static let shared = Player()
     static let rates: [Float] = [0.8, 1, 1.2, 1.5, 1.8, 2]
 
+    enum SleepTimer: Equatable {
+        case at(Date)
+        case endOfEpisode
+    }
+
     private(set) var episode: Episode?
+    /// Pauses the playback when it runs out. Nil when it is off.
+    var sleepTimer: SleepTimer?
     private(set) var isPlaying = false
     private(set) var time: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
@@ -77,6 +84,8 @@ final class Player {
 
     func play() {
         guard episode != nil else { return }
+        // Ran out while the playback was paused.
+        if case .at(let end) = sleepTimer, end <= .now { sleepTimer = nil }
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
             try AVAudioSession.sharedInstance().setActive(true)
@@ -132,6 +141,10 @@ final class Player {
             updateNowPlaying()
         }
         if Date.now.timeIntervalSince(lastSave) > 15 { savePosition() }
+        if case .at(let end) = sleepTimer, end <= .now {
+            sleepTimer = nil
+            pause()
+        }
     }
 
     private func playbackChanged() {
@@ -151,8 +164,10 @@ final class Player {
 
     private func finished() {
         guard let done = episode else { return }
+        let sleeps = sleepTimer == .endOfEpisode
+        if sleeps { sleepTimer = nil }
         // Switches before the old episode is let go, so the audio session stays active in the background.
-        if let next = Library.shared.queue.first(where: { $0.id != done.id }) { play(next) }
+        if !sleeps, let next = Library.shared.queue.first(where: { $0.id != done.id }) { play(next) }
         markPlayed(done)
     }
 

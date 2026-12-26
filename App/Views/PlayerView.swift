@@ -30,6 +30,15 @@ private struct PlayButton: View {
     }
 }
 
+private struct PlayerPill: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.yap(.subheadline, .bold))
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(Theme.bubble, in: .rect(cornerRadius: 14))
+    }
+}
+
 struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var player = Player.shared
@@ -55,18 +64,10 @@ struct PlayerView: View {
                     ForEach(Player.rates, id: \.self) { Text("\(Double($0).formatted())×").tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Button { showsQueue = true } label: {
-                    HStack {
-                        Image(systemName: "text.line.first.and.arrowtriangle.forward")
-                        Text(queue.first.map { "Up next: \($0.title)" } ?? "Up next").lineLimit(1)
-                        Spacer(minLength: 0)
-                        if !queue.isEmpty { Text(queue.count, format: .number).monospacedDigit() }
-                    }
-                    .font(.yap(.subheadline, .bold))
-                    .padding(.horizontal, 14).frame(minHeight: 44)
-                    .background(Theme.bubble, in: .rect(cornerRadius: 14))
+                HStack(spacing: 10) {
+                    queueButton
+                    sleepMenu
                 }
-                .buttonStyle(.plain)
                 if !player.chapters.isEmpty { chapterList }
             }
             .padding(24)
@@ -125,6 +126,45 @@ struct PlayerView: View {
         .frame(maxWidth: 320)
         .labelStyle(.iconOnly)
         .buttonStyle(.plain)
+    }
+
+    private var queueButton: some View {
+        Button { showsQueue = true } label: {
+            HStack {
+                Image(systemName: "text.line.first.and.arrowtriangle.forward")
+                Text(queue.first.map { "Up next: \($0.title)" } ?? "Up next").lineLimit(1)
+                Spacer(minLength: 0)
+                if !queue.isEmpty { Text(queue.count, format: .number).monospacedDigit() }
+            }
+            .modifier(PlayerPill())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var sleepMenu: some View {
+        Menu {
+            Picker("Sleep timer", selection: $player.sleepTimer) {
+                Text("Off").tag(Player.SleepTimer?.none)
+                Text("End of episode").tag(Player.SleepTimer?.some(.endOfEpisode))
+            }
+            ForEach([5, 15, 30, 45, 60], id: \.self) { minutes in
+                Button("\(minutes) minutes") { player.sleepTimer = .at(.now + TimeInterval(minutes * 60)) }
+            }
+        } label: {
+            HStack {
+                Image(systemName: player.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
+                switch player.sleepTimer {
+                case .at(let end): Text(timerInterval: Date.now...max(end, .now)).monospacedDigit()
+                case .endOfEpisode: Text("At the end")
+                case nil: EmptyView()
+                }
+            }
+            .modifier(PlayerPill())
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("Sleep timer")
     }
 
     private var chapterList: some View {
