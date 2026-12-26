@@ -48,9 +48,14 @@ struct MouthIcon: View {
                 Mouth(part: .teeth).fill(.white)
                 Mouth(part: .tongue).fill(Color(red: 1, green: 0.486, blue: 0.612))
             } else {
-                // Tinted faces only keep the shape, so the teeth and the tongue are holes.
+                // Tinted faces only keep how opaque each part is.
                 AccessoryWidgetBackground().clipShape(.circle)
-                Mouth(part: .cutOut).fill(.white).widgetAccentable()
+                Group {
+                    Mouth(part: .whole).fill(.white.opacity(0.4))
+                    Mouth(part: .teeth).fill(.white)
+                    Mouth(part: .tongue).fill(.white)
+                }
+                .widgetAccentable()
             }
         }
         .aspectRatio(1, contentMode: .fit)
@@ -60,7 +65,7 @@ struct MouthIcon: View {
 
 /// The mouth of `design/icon.svg`, which is drawn on a 1024 by 1024 canvas.
 struct Mouth: Shape {
-    enum Part { case whole, teeth, tongue, cutOut }
+    enum Part { case whole, teeth, tongue }
     let part: Part
 
     func path(in rect: CGRect) -> Path {
@@ -83,7 +88,6 @@ struct Mouth: Shape {
         case .whole: whole
         case .teeth: teeth
         case .tongue: tongue
-        case .cutOut: whole.subtracting(teeth).subtracting(tongue)
         }
         let scale = min(rect.width, rect.height) / 1024
         return path.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: scale, y: scale))
