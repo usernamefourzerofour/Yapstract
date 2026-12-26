@@ -118,6 +118,26 @@ private let sample = """
     }
 }
 
+@Suite struct ShortcutImportTests {
+    /// The output of the "Apple Podcasts to Pocket Casts" shortcut: store links, else feeds, not escaped.
+    @Test func readsOPMLBuiltByAShortcut() {
+        let source = SubscriptionImport(text: """
+        <?xml version="1.0" encoding="utf-8" standalone="no"?>
+        <opml version="1.0">
+        <body>
+        <outline text="feeds">
+        <outline xmlUrl="https://podcasts.apple.com/us/podcast/a/id1200361736?mt=2&uo=4" type="link" />
+        <outline xmlUrl="https://example.com/feed?a=1&b=2" type="link" />
+        <outline xmlUrl="https://example.com/other?a=1&amp;b=2" type="link" />
+        </outline>
+        </body>
+        </opml>
+        """)
+        #expect(source.appleIDs == ["1200361736"])
+        #expect(source.feedURLs.map(\.absoluteString) == ["https://example.com/feed?a=1&b=2", "https://example.com/other?a=1&b=2"])
+    }
+}
+
 @Suite struct WatchTests {
     @Test func stateIsTrimmedToFit() throws {
         let item = { (n: Int) in

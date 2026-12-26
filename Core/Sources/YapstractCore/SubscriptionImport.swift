@@ -14,7 +14,9 @@ public struct SubscriptionImport: Equatable, Sendable {
     public init(text: String) {
         if text.range(of: "<opml", options: .caseInsensitive) != nil {
             let reader = OPMLReader()
-            let parser = XMLParser(data: Data(text.utf8))
+            // Shortcuts that build OPML as plain text leave "&" in links unescaped, which would stop the parser.
+            let escaped = text.replacingOccurrences(of: "&(?!#?[A-Za-z0-9]+;)", with: "&amp;", options: .regularExpression)
+            let parser = XMLParser(data: Data(escaped.utf8))
             parser.delegate = reader
             _ = parser.parse()
             reader.links.forEach { add($0) }
