@@ -24,8 +24,9 @@ Yapstract is a podcast player for iPhone and Apple Watch that transcribes and su
 - `Core/` is tested on Linux with Swift 6.2.
 - The app builds without warnings with Xcode 27.2. Feeds, import, favourites and playback are tested in the Simulator. Transcription starts on a phone; its result, summaries and background work are not tested there yet.
 - Playback on the watch is tested in the watch Simulator (streaming, speaker route, skip, pause). Not tested: a real watch, headphones, wrist down, and messages between watch and iPhone (the paired Simulators did not connect).
-- The queue and downloads on the watch are written but not yet built or tested. On the watch, changes to the queue show at once (`WatchState.apply`) and reach the iPhone with `transferUserInfo`.
+- The queue and downloads on the watch are tested in the watch Simulator (download, playback without a connection, next in queue). Not tested: a real watch, and the queue passing between watch and iPhone. On the watch, changes to the queue show at once (`WatchState.apply`) and reach the iPhone with `transferUserInfo`.
 - Not verified: whether `SpeechTranscriber` supports Danish.
+- An import keeps feeds that are not added yet in `Library.pending` and tries them again at every refresh. `ImportPodcastsIntent` counts as a synchronisation and skips shows the user has unsubscribed from.
 - Importing the Apple Podcasts library works on a phone with the shared shortcut that `AddPodcastsView` links to. The link stops working if the shortcut is no longer shared from iCloud.
 - `SpeechTranscriber` is reported not to work in the Simulator. Test transcription on a phone.
 
