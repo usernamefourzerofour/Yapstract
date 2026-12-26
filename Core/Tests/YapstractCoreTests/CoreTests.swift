@@ -87,8 +87,11 @@ private let sample = """
     }
 
     @Test func readsLookup() throws {
-        let json = #"{"resultCount":2,"results":[{"feedUrl":"https://a.com/rss"},{"collectionName":"No feed"}]}"#
-        #expect(try AppleLookup.feedURLs(from: Data(json.utf8)).map(\.absoluteString) == ["https://a.com/rss"])
+        let json = #"{"resultCount":2,"results":[{"collectionId":1,"feedUrl":"https://a.com/rss"},{"collectionId":2,"collectionName":"No feed"}]}"#
+        let shows = try AppleLookup.shows(from: Data(json.utf8))
+        #expect(shows.map(\.id) == ["1", "2"])
+        #expect(shows.map(\.feedURL?.absoluteString) == ["https://a.com/rss", nil])
+        #expect(AppleLookup.requestURL(ids: ["1", "2"], country: "DK").query() == "entity=podcast&id=1,2&country=DK")
     }
 }
 

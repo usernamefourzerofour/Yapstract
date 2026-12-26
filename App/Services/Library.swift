@@ -41,33 +41,88 @@ final class Library {
         var errorDescription: String? { "No podcast links found in the text." }
     }
 
+    /// Podcasts that are not added yet: the app was stopped during an import, or their feeds did not answer.
+    private(set) var pending = Library.addresses("pendingImports") {
+        didSet { UserDefaults.standard.set(pending.map(\.absoluteString), forKey: "pendingImports") }
+    }
+
+    /// Podcasts the user has unsubscribed from. A synchronisation does not bring them back.
+    private var unsubscribed = Library.addresses("unsubscribed") {
+        didSet { UserDefaults.standard.set(unsubscribed.map(\.absoluteString), forKey: "unsubscribed") }
+    }
+
+    private static func addresses(_ key: String) -> [URL] {
+        (UserDefaults.standard.stringArray(forKey: key) ?? []).compactMap(URL.init(string:))
+    }
+
     /// Accepts an OPML file's text, feed addresses and Apple Podcasts links.
-    func importSubscriptions(from text: String) async throws -> ImportResult {
+    /// A synchronisation is one the user did not ask for just now, such as from a shortcut that runs every day.
+    func importSubscriptions(from text: String, isSync: Bool = false) async throws -> ImportResult {
         let source = SubscriptionImport(text: text)
         guard !source.isEmpty else { throw ImportError.nothingFound }
         var result = ImportResult()
         var urls = source.feedURLs
         for start in stride(from: 0, to: source.appleIDs.count, by: 100) {
             let ids = Array(source.appleIDs[start..<min(start + 100, source.appleIDs.count)])
-            let (data, _) = try await URLSession.shared.data(from: AppleLookup.requestURL(ids: ids))
-            let found = try AppleLookup.feedURLs(from: data)
-            if found.count < ids.count { result.failed.append("\(ids.count - found.count) shows without a public feed") }
-            urls += found
-        }
-        for url in urls {
-            do {
-                if try await subscribe(to: url) { result.added += 1 } else { result.existing += 1 }
-            } catch {
-                result.failed.append("\(url.absoluteString): \(error.localizedDescription)")
+            var shows = try await Self.lookUp(ids)
+            let missing = ids.filter { id in !shows.contains { $0.id == id } }
+            if !missing.isEmpty, let country = Locale.current.region?.identifier {
+                shows += (try? await Self.lookUp(missing, country: country)) ?? []
+            }
+            for id in ids {
+                let show = shows.first { $0.id == id }
+                if let url = show?.feedURL { urls.append(url) } else { result.failed.append("\(show?.name ?? "Show \(id)"): no public feed") }
             }
         }
+        if isSync { urls.removeAll(where: unsubscribed.contains) } else { unsubscribed.removeAll(where: urls.contains) }
+        let known = Set(allPodcasts().map(\.feedURL))
+        result.existing = urls.filter(known.contains).count
+        urls.removeAll(where: known.contains)
+        // Kept until each one is added: iOS gives a shortcut half a minute, and the app may be closed.
+        pending += urls.filter { !pending.contains($0) }
+        let outcome = await addPending(urls)
+        result.added = outcome.added
+        result.failed += outcome.failed
         return result
     }
 
+    private nonisolated static func lookUp(_ ids: [String], country: String? = nil) async throws -> [AppleLookup.Show] {
+        let (data, _) = try await URLSession.shared.data(from: AppleLookup.requestURL(ids: ids, country: country))
+        return try AppleLookup.shows(from: data)
+    }
+
+    /// Fetches several feeds at a time. The ones that fail stay in `pending` and are tried again at the next refresh.
+    @discardableResult
+    func addPending(_ urls: [URL]) async -> (added: Int, failed: [String]) {
+        var added = 0
+        var failed: [String] = []
+        await withTaskGroup(of: (URL, Result<ParsedFeed, Error>).self) { group in
+            var waiting = urls[...]
+            func startNext() {
+                guard let url = waiting.popFirst() else { return }
+                group.addTask {
+                    do { return (url, .success(try await Self.fetch(url))) } catch { return (url, .failure(error)) }
+                }
+            }
+            for _ in 0..<8 { startNext() }
+            while let (url, result) = await group.next() {
+                switch result {
+                case .success(let feed):
+                    if subscribe(to: url, feed) { added += 1 }
+                    pending.removeAll { $0 == url }
+                case .failure(let error):
+                    failed.append("\(url.absoluteString): \(error.localizedDescription)")
+                }
+                startNext()
+            }
+        }
+        return (added, failed)
+    }
+
+    func forgetPending(_ url: URL) { pending.removeAll { $0 == url } }
+
     /// Returns false when the podcast is already in the library.
-    private func subscribe(to url: URL) async throws -> Bool {
-        guard !allPodcasts().contains(where: { $0.feedURL == url }) else { return false }
-        let feed = try await Self.fetch(url)
+    private func subscribe(to url: URL, _ feed: ParsedFeed) -> Bool {
         guard !allPodcasts().contains(where: { $0.feedURL == url }) else { return false }
         let podcast = Podcast(feedURL: url, title: feed.title.isEmpty ? url.host() ?? url.absoluteString : feed.title,
                               author: feed.author, artworkURL: feed.artworkURL, language: feed.language ?? "en")
@@ -83,6 +138,7 @@ final class Library {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
+        await addPending(pending)
         for podcast in allPodcasts() {
             guard !Task.isCancelled else { break }
             guard let feed = try? await Self.fetch(podcast.feedURL), !podcast.isDeleted, podcast.modelContext != nil else { continue }
@@ -253,6 +309,7 @@ final class Library {
             if Player.shared.episode?.id == episode.id { Player.shared.stop() }
             removeAudio(of: episode)
         }
+        if !unsubscribed.contains(podcast.feedURL) { unsubscribed.append(podcast.feedURL) }
         context.delete(podcast)
         save()
     }

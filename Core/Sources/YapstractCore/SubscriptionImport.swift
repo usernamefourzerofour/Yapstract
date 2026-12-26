@@ -58,16 +58,32 @@ private final class OPMLReader: NSObject, XMLParserDelegate {
 
 /// Apple's public lookup service (https://itunes.apple.com/lookup).
 public enum AppleLookup {
-    public static func requestURL(ids: [String]) -> URL {
-        URL(string: "https://itunes.apple.com/lookup?entity=podcast&id=" + ids.joined(separator: ","))!
+    /// `country` is a two-letter code. Without one, Apple looks in the American store, which lacks some shows.
+    public static func requestURL(ids: [String], country: String? = nil) -> URL {
+        var parts = URLComponents(string: "https://itunes.apple.com/lookup")!
+        parts.queryItems = [URLQueryItem(name: "entity", value: "podcast"), URLQueryItem(name: "id", value: ids.joined(separator: ","))]
+        if let country { parts.queryItems?.append(URLQueryItem(name: "country", value: country)) }
+        return parts.url!
     }
 
-    public static func feedURLs(from data: Data) throws -> [URL] {
+    public struct Show: Equatable, Sendable {
+        public var id: String
+        public var name: String?
+        /// Nil for shows only Apple Podcasts can play.
+        public var feedURL: URL?
+    }
+
+    public static func shows(from data: Data) throws -> [Show] {
         struct Response: Decodable {
-            struct Show: Decodable { var feedUrl: String? }
-            var results: [Show]
+            struct Entry: Decodable {
+                var collectionId: Int?
+                var collectionName: String?
+                var feedUrl: String?
+            }
+            var results: [Entry]
         }
-        return try JSONDecoder().decode(Response.self, from: data).results
-            .compactMap { $0.feedUrl.flatMap(URL.init(string:)) }
+        return try JSONDecoder().decode(Response.self, from: data).results.compactMap { entry in
+            entry.collectionId.map { Show(id: String($0), name: entry.collectionName, feedURL: entry.feedUrl.flatMap(URL.init(string:))) }
+        }
     }
 }

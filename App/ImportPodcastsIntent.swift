@@ -11,7 +11,7 @@ struct ImportPodcastsIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let result = try await Library.shared.importSubscriptions(from: text)
+        let result = try await Library.shared.importSubscriptions(from: text, isSync: true)
         return .result(dialog: "\(result.message)")
     }
 }

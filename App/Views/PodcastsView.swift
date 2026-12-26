@@ -8,6 +8,7 @@ struct PodcastsView: View {
     @State private var showsAdd = false
     @State private var toRemove: Podcast?
     @State private var search = ""
+    @State private var library = Library.shared
 
     private var sorted: [Podcast] {
         let search = search.trimmingCharacters(in: .whitespaces)
@@ -18,21 +19,35 @@ struct PodcastsView: View {
     }
 
     var body: some View {
-        List(sorted) { podcast in
-            NavigationLink(value: podcast) {
-                HStack(spacing: 12) {
-                    Artwork(url: podcast.artworkURL, size: 56)
-                    VStack(alignment: .leading) {
-                        Text(podcast.title).font(.yap(.headline, .bold)).lineLimit(2)
-                        Text(podcast.author).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
+        List {
+            if !library.pending.isEmpty, search.isEmpty {
+                Section {
+                    ForEach(library.pending, id: \.self) { url in
+                        Text(url.absoluteString).font(.yap(.footnote)).lineLimit(2)
+                            .swipeActions { Button("Remove", systemImage: "trash") { library.forgetPending(url) }.tint(.red) }
                     }
-                    Spacer()
-                    FavoriteButton(podcast: podcast).buttonStyle(.borderless)
+                    Button("Try again") { Task { await library.refresh() } }.disabled(library.isRefreshing)
+                } header: {
+                    SectionTitle("Not added yet")
                 }
+                .listRowBackground(Theme.bubble)
             }
-            .listRowBackground(Color.clear)
-            .swipeActions {
-                Button("Unsubscribe", systemImage: "trash") { toRemove = podcast }.tint(.red)
+            ForEach(sorted) { podcast in
+                NavigationLink(value: podcast) {
+                    HStack(spacing: 12) {
+                        Artwork(url: podcast.artworkURL, size: 56)
+                        VStack(alignment: .leading) {
+                            Text(podcast.title).font(.yap(.headline, .bold)).lineLimit(2)
+                            Text(podcast.author).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        FavoriteButton(podcast: podcast).buttonStyle(.borderless)
+                    }
+                }
+                .listRowBackground(Color.clear)
+                .swipeActions {
+                    Button("Unsubscribe", systemImage: "trash") { toRemove = podcast }.tint(.red)
+                }
             }
         }
         .listStyle(.plain)
@@ -42,9 +57,9 @@ struct PodcastsView: View {
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search podcasts")
         .toolbar { Button("Add podcasts", systemImage: "plus") { showsAdd = true } }
         .overlay {
-            if podcasts.isEmpty {
+            if podcasts.isEmpty, library.pending.isEmpty {
                 ContentUnavailableView("No podcasts yet", systemImage: "square.stack", description: Text("Tap + to add some."))
-            } else if sorted.isEmpty {
+            } else if sorted.isEmpty, !search.isEmpty {
                 ContentUnavailableView.search(text: search)
             }
         }
@@ -174,7 +189,7 @@ struct AddPodcastsView: View {
                 } header: {
                     Text("All your Apple Podcasts shows")
                 } footer: {
-                    Text("Apple Podcasts does not let other apps read your library, but a shortcut can. Add it once and keep its name. Then import your shows, and again whenever you follow new ones.")
+                    Text("Apple Podcasts does not let other apps read your library, but a shortcut can. Add it once and keep its name. Then import your shows.\n\nTo keep the two in step, open Shortcuts, tap Automation, choose a time of day, Run Immediately, and pick the shortcut. New shows you follow are then added every day. Shows you unsubscribe from here stay away.")
                 }
                 .listRowBackground(Theme.bubble)
             }
