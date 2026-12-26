@@ -12,8 +12,7 @@ final class Player {
     private(set) var isPlaying = false
     private(set) var time: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
-    private var chapters: [Chapter] = []
-    var chapter: Chapter? { chapters.last { $0.start <= time } }
+    private(set) var chapters: [Chapter] = []
     var rate: Float = UserDefaults.standard.object(forKey: "rate") as? Float ?? 1 {
         didSet {
             UserDefaults.standard.set(rate, forKey: "rate")

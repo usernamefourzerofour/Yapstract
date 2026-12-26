@@ -157,6 +157,23 @@ final class Library {
         FeedRanking.sorted(episodes, published: \.published, isFavorite: { $0.podcast?.isFavorite ?? false })
     }
 
+    /// Episodes, played ones too, where the title, podcast, show notes or summary has the text. Newest first.
+    func search(_ text: String) -> [Episode] {
+        var descriptor = FetchDescriptor<Episode>(predicate: #Predicate {
+            $0.title.localizedStandardContains(text) || $0.notes.localizedStandardContains(text)
+        }, sortBy: [SortDescriptor(\.published, order: .reverse)])
+        descriptor.fetchLimit = 200
+        var found = (try? context.fetch(descriptor)) ?? []
+        found += allPodcasts().filter { $0.title.localizedStandardContains(text) }.flatMap(\.episodes)
+        let summarized = FetchDescriptor<Episode>(predicate: #Predicate { $0.summaryData != nil })
+        found += ((try? context.fetch(summarized)) ?? []).filter { episode in
+            guard let summary = episode.summary else { return false }
+            return ([summary.overview] + summary.keyPoints.map(\.text)).contains { $0.localizedStandardContains(text) }
+        }
+        var seen = Set<String>()
+        return Array(found.filter { seen.insert($0.id).inserted }.sorted { $0.published > $1.published }.prefix(200))
+    }
+
     /// Downloads if needed, then transcribes and summarises.
     func download(_ episode: Episode, automatic: Bool = false) {
         if episode.localFile != nil || episode.transcriptData != nil {

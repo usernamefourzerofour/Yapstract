@@ -39,6 +39,9 @@ struct FeedView: View {
     @Query private var podcasts: [Podcast]
     @State private var showsAdd = false
     @State private var showsSettings = false
+    @State private var search = ""
+    /// Nil when nothing is searched for.
+    @State private var results: [Episode]?
 
     init() {
         var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed },
@@ -48,12 +51,20 @@ struct FeedView: View {
     }
 
     var body: some View {
-        List(Library.ranked(episodes)) { episode in
+        List(results ?? Library.ranked(episodes)) { episode in
             NavigationLink(value: episode) { EpisodeRow(episode: episode, showsPodcast: true) }
                 .episodeActions(episode)
         }
         .listStyle(.plain)
         .navigationTitle("Feed")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search episodes")
+        .task(id: search) {
+            let text = search.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { return results = nil }
+            // Waits until the typing pauses.
+            guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
+            results = Library.shared.search(text)
+        }
         .toolbar { Button("Settings", systemImage: "gearshape") { showsSettings = true } }
         .sheet(isPresented: $showsSettings) { SettingsView() }
         .refreshable { await Library.shared.refresh() }
@@ -66,6 +77,8 @@ struct FeedView: View {
                 } actions: {
                     Button("Add podcasts") { showsAdd = true }.buttonStyle(.borderedProminent)
                 }
+            } else if let results {
+                if results.isEmpty { ContentUnavailableView.search(text: search) }
             } else if episodes.isEmpty {
                 ContentUnavailableView("All caught up", systemImage: "checkmark.circle",
                                        description: Text("Pull down to look for new episodes."))

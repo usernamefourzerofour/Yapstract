@@ -7,8 +7,15 @@ struct PodcastsView: View {
     @Query(sort: \Podcast.title) private var podcasts: [Podcast]
     @State private var showsAdd = false
     @State private var toRemove: Podcast?
+    @State private var search = ""
 
-    private var sorted: [Podcast] { podcasts.filter(\.isFavorite) + podcasts.filter { !$0.isFavorite } }
+    private var sorted: [Podcast] {
+        let search = search.trimmingCharacters(in: .whitespaces)
+        let found = search.isEmpty ? podcasts : podcasts.filter {
+            $0.title.localizedStandardContains(search) || $0.author.localizedStandardContains(search)
+        }
+        return found.filter(\.isFavorite) + found.filter { !$0.isFavorite }
+    }
 
     var body: some View {
         List(sorted) { podcast in
@@ -29,10 +36,13 @@ struct PodcastsView: View {
         }
         .listStyle(.plain)
         .navigationTitle("Podcasts")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search podcasts")
         .toolbar { Button("Add podcasts", systemImage: "plus") { showsAdd = true } }
         .overlay {
             if podcasts.isEmpty {
                 ContentUnavailableView("No podcasts yet", systemImage: "square.stack", description: Text("Tap + to add some."))
+            } else if sorted.isEmpty {
+                ContentUnavailableView.search(text: search)
             }
         }
         .sheet(isPresented: $showsAdd) { AddPodcastsView() }

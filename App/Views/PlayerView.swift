@@ -41,19 +41,36 @@ struct PlayerView: View {
             VStack(spacing: 4) {
                 Text(player.episode?.title ?? "").font(.title3.bold()).multilineTextAlignment(.center).lineLimit(3)
                 Text(player.episode?.podcast?.title ?? "").foregroundStyle(.secondary)
-                if let chapter = player.chapter {
-                    Label(chapter.title, systemImage: "list.bullet").font(.subheadline).lineLimit(2).padding(.top, 4)
-                        .accessibilityLabel("Chapter: \(chapter.title)")
+                // Follows the finger, to find a chapter by dragging.
+                if let chapter = player.chapters.last(where: { $0.start <= target ?? player.time }) {
+                    Menu {
+                        ForEach(player.chapters, id: \.self) { item in
+                            Button {
+                                player.seek(to: item.start)
+                            } label: {
+                                Text(item.title)
+                                Text(TimeText.clock(item.start))
+                                if item == chapter { Image(systemName: "checkmark") }
+                            }
+                        }
+                    } label: {
+                        Label(chapter.title, systemImage: "list.bullet").font(.subheadline).lineLimit(2)
+                            .frame(minHeight: 44)
+                    }
+                    .menuOrder(.fixed)
+                    .tint(.primary)
+                    .accessibilityLabel("Chapter: \(chapter.title)")
                 }
             }
             VStack {
-                Slider(value: Binding { target ?? min(player.time, player.duration) } set: { target = $0 },
-                       in: 0...max(player.duration, 1)) {
-                    Text("Position")
-                } onEditingChanged: { isEditing in
-                    if !isEditing, let target {
-                        player.seek(to: target)
-                        self.target = nil
+                let position = Binding { target ?? min(player.time, player.duration) } set: { target = $0 }
+                if player.chapters.count > 1, player.duration > 0 {
+                    ChapterBar(time: position, duration: player.duration, chapters: player.chapters, onEditingChanged: seek)
+                } else {
+                    Slider(value: position, in: 0...max(player.duration, 1)) {
+                        Text("Position")
+                    } onEditingChanged: {
+                        seek($0)
                     }
                 }
                 HStack {
@@ -78,5 +95,11 @@ struct PlayerView: View {
         .padding(24)
         .presentationDragIndicator(.visible)
         .onChange(of: player.episode == nil) { _, ended in if ended { dismiss() } }
+    }
+
+    private func seek(isEditing: Bool) {
+        guard !isEditing, let target else { return }
+        player.seek(to: target)
+        self.target = nil
     }
 }
