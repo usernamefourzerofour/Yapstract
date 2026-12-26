@@ -27,6 +27,7 @@ iOS 26.1 and watchOS 26. Summaries need Apple Intelligence (iPhone 15 Pro or new
 | `Core/` | Swift package without Apple UI frameworks: feed parsing, import, ranking, transcript handling, watch messages. Its tests also run on Linux. |
 | `App/` | The iPhone app. `Services/` holds downloading, transcription, summaries, playback and the watch link. |
 | `Watch/` | The watch app: feed, summaries, remote control of the iPhone, the queue, and playback on the watch itself (downloaded or streamed, through the speaker or headphones). |
+| `WatchWidget/` | The complication for watch faces. |
 
 ## Build
 

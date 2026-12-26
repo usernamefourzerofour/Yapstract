@@ -180,7 +180,8 @@ struct PlayerView: View {
                         Text(chapter.title)
                         Spacer(minLength: 0)
                     }
-                    .font(.yap(.body, isCurrent ? .heavy : .medium))
+                    // One weight for all: a bolder one wraps differently, so the text would jump.
+                    .font(.yap(.body, .medium))
                     .foregroundStyle(isCurrent ? Theme.ink : Color.primary)
                     .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 44)
                     .background(isCurrent ? Theme.sun : .clear, in: .rect(cornerRadius: 14))
