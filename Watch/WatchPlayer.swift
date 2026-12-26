@@ -162,6 +162,8 @@ final class WatchPlayer {
 
     private func updateNowPlaying() {
         guard let item else { return }
+        // Without this, the system page in the Simulator shows a play button during playback.
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: item.title,
             MPMediaItemPropertyArtist: item.podcast,
