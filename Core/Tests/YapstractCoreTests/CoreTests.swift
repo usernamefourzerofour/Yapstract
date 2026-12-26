@@ -132,8 +132,15 @@ private let sample = """
         #expect(read.nowPlaying?.id == "49")
     }
 
+    @Test func stateFromAnOlderVersionIsReadable() throws {
+        let old = #"{"items":[{"id":"1","title":"T","podcast":"P","status":"","keyPoints":[]}],"isPlaying":false}"#
+        let state = try JSONDecoder().decode(WatchState.self, from: Data(old.utf8))
+        #expect(state.items.first?.audioURL == nil && state.rate == nil)
+    }
+
     @Test func commandsRoundTrip() throws {
-        for command in [WatchCommand.play(id: "a", at: 12), .play(id: "a", at: nil), .togglePlayback, .skip(-15)] {
+        for command in [WatchCommand.play(id: "a", at: 12), .play(id: "a", at: nil), .togglePlayback, .skip(-15), .pause,
+                        .progress(id: "a", position: 7), .finished(id: "a")] {
             #expect(try JSONDecoder().decode(WatchCommand.self, from: JSONEncoder().encode(command)) == command)
         }
     }

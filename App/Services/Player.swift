@@ -18,6 +18,7 @@ final class Player {
             player.defaultRate = rate
             if isPlaying { player.rate = rate }
             updateNowPlaying()
+            WatchBridge.shared.update()
         }
     }
 
@@ -102,6 +103,18 @@ final class Player {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
+    /// Continues from where the watch got to, unless the iPhone is playing the episode right now.
+    func adopt(_ position: TimeInterval, for heard: Episode) {
+        if episode?.id == heard.id {
+            guard !isPlaying else { return }
+            seek(to: position)
+        } else {
+            heard.position = position
+            try? Library.shared.context.save()
+        }
+        WatchBridge.shared.update()
+    }
+
     // MARK: State
 
     private func tick(_ seconds: TimeInterval) {
@@ -131,8 +144,11 @@ final class Player {
 
     private func finished() {
         guard let done = episode else { return }
-        time = 0
-        stop()
+        markPlayed(done)
+    }
+
+    func markPlayed(_ done: Episode) {
+        if episode?.id == done.id { stop() }
         done.isPlayed = true
         done.position = 0
         // The transcript and summary stay; the audio is only needed until then.

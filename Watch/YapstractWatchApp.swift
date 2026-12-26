@@ -1,26 +1,35 @@
 import YapstractCore
 import SwiftUI
+import WatchKit
 
 @main
 struct YapstractWatchApp: App {
-    @State private var phone = PhoneLink()
+    @State private var phone = PhoneLink.shared
+    @State private var player = WatchPlayer.shared
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack { EpisodesView() }.environment(phone)
+            NavigationStack { EpisodesView() }.environment(phone).environment(player)
         }
     }
 }
 
 struct EpisodesView: View {
     @Environment(PhoneLink.self) private var phone
+    @Environment(WatchPlayer.self) private var player
 
     var body: some View {
         List {
-            if let playing = phone.state.nowPlaying {
-                Section("Now playing") {
+            if let playing = player.item {
+                Section("On this watch") {
                     NavigationLink(value: playing) { Text(playing.title).lineLimit(2) }
-                    PlaybackControls()
+                    PlaybackControls(isLocal: true)
+                }
+            }
+            if let playing = phone.state.nowPlaying {
+                Section("On iPhone") {
+                    NavigationLink(value: playing) { Text(playing.title).lineLimit(2) }
+                    PlaybackControls(isLocal: false)
                 }
             }
             Section("Feed") {
@@ -45,16 +54,24 @@ struct EpisodesView: View {
 
 struct PlaybackControls: View {
     @Environment(PhoneLink.self) private var phone
+    @Environment(WatchPlayer.self) private var player
+    let isLocal: Bool
+
+    private var isPlaying: Bool { isLocal ? player.isPlaying : phone.state.isPlaying }
+
+    private func skip(_ seconds: TimeInterval) {
+        if isLocal { player.skip(seconds) } else { phone.send(.skip(seconds)) }
+    }
 
     var body: some View {
         HStack {
-            Button("Back 15 seconds", systemImage: "gobackward.15") { phone.send(.skip(-15)) }
+            Button("Back 15 seconds", systemImage: "gobackward.15") { skip(-15) }
             Spacer()
-            Button(phone.state.isPlaying ? "Pause" : "Play", systemImage: phone.state.isPlaying ? "pause.fill" : "play.fill") {
-                phone.send(.togglePlayback)
+            Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") {
+                if isLocal { player.toggle() } else { phone.send(.togglePlayback) }
             }
             Spacer()
-            Button("Forward 30 seconds", systemImage: "goforward.30") { phone.send(.skip(30)) }
+            Button("Forward 30 seconds", systemImage: "goforward.30") { skip(30) }
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
@@ -64,6 +81,8 @@ struct PlaybackControls: View {
 
 struct EpisodeDetail: View {
     @Environment(PhoneLink.self) private var phone
+    @Environment(WatchPlayer.self) private var player
+    @State private var showsNowPlaying = false
     let id: String
     let fallback: WatchState.Item
 
@@ -76,15 +95,24 @@ struct EpisodeDetail: View {
     var body: some View {
         List {
             Text(item.title).font(.headline).listRowBackground(Color.clear)
+            if player.item?.id == id {
+                PlaybackControls(isLocal: true)
+                Button("Volume and output", systemImage: "speaker.wave.2.fill") { showsNowPlaying = true }
+            } else if item.audioURL != nil {
+                Button("Play on Watch", systemImage: "applewatch") { player.play(item) }
+            }
             if phone.state.nowPlaying?.id == id {
-                PlaybackControls()
+                Section("On iPhone") { PlaybackControls(isLocal: false) }
             } else {
                 Button("Play on iPhone", systemImage: "play.fill") { phone.send(.play(id: id, at: nil)) }
             }
             if let overview = item.overview {
                 Text(overview)
                 ForEach(item.keyPoints, id: \.self) { point in
-                    Button { phone.send(.play(id: id, at: point.start)) } label: {
+                    Button {
+                        // Jumps on the watch when the episode is playing here, else on the iPhone.
+                        if player.item?.id == id { player.play(item, at: point.start) } else { phone.send(.play(id: id, at: point.start)) }
+                    } label: {
                         VStack(alignment: .leading) {
                             Text(point.text)
                             if let start = point.start { Text(TimeText.clock(start)).font(.caption2).foregroundStyle(.secondary) }
@@ -96,6 +124,8 @@ struct EpisodeDetail: View {
                 Text(item.status.isEmpty ? "No summary yet" : item.status).foregroundStyle(.secondary)
             }
         }
+        // The system's page: volume with the Digital Crown, and the choice of speaker or headphones.
+        .navigationDestination(isPresented: $showsNowPlaying) { NowPlayingView() }
         .phoneAlert()
     }
 }
@@ -106,6 +136,7 @@ extension View {
 
 private struct PhoneAlert: ViewModifier {
     @Environment(PhoneLink.self) private var phone
+    @Environment(WatchPlayer.self) private var player
 
     func body(content: Content) -> some View {
         @Bindable var phone = phone
@@ -113,6 +144,11 @@ private struct PhoneAlert: ViewModifier {
             Button("OK") {}
         } message: {
             Text("Bring your iPhone closer and try again.")
+        }
+        .alert("Cannot play", isPresented: Binding { player.failure != nil } set: { if !$0 { player.failure = nil } }) {
+            Button("OK") {}
+        } message: {
+            Text(player.failure ?? "")
         }
     }
 }

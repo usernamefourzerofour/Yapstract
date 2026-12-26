@@ -33,7 +33,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         descriptor.fetchLimit = 100
         let episodes = Library.ranked((try? Library.shared.context.fetch(descriptor)) ?? []).prefix(25)
         let state = WatchState(items: episodes.map(Self.item), nowPlaying: Player.shared.episode.map(Self.item),
-                               isPlaying: Player.shared.isPlaying)
+                               isPlaying: Player.shared.isPlaying, rate: Player.shared.rate)
         do {
             try session.updateApplicationContext(["state": state.encoded()])
         } catch {
@@ -44,7 +44,8 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     @MainActor private static func item(_ episode: Episode) -> WatchState.Item {
         let summary = episode.summary
         return WatchState.Item(id: episode.id, title: episode.title, podcast: episode.podcast?.title ?? "",
-                               status: episode.statusText, overview: summary?.overview, keyPoints: summary?.keyPoints ?? [])
+                               status: episode.statusText, overview: summary?.overview, keyPoints: summary?.keyPoints ?? [],
+                               audioURL: episode.audioURL, position: episode.position)
     }
 
     @MainActor private func perform(_ command: WatchCommand) {
@@ -53,6 +54,11 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
             if let episode = Library.shared.episode(id: id) { Player.shared.play(episode, at: start) }
         case .togglePlayback: Player.shared.toggle()
         case .skip(let seconds): Player.shared.skip(seconds)
+        case .pause: Player.shared.pause()
+        case .progress(let id, let position):
+            if let episode = Library.shared.episode(id: id) { Player.shared.adopt(position, for: episode) }
+        case .finished(let id):
+            if let episode = Library.shared.episode(id: id) { Player.shared.markPlayed(episode) }
         }
     }
 
@@ -65,10 +71,20 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     func sessionWatchStateDidChange(_ session: WCSession) { Task { @MainActor in update() } }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
-        let command = (message["command"] as? Data).flatMap { try? JSONDecoder().decode(WatchCommand.self, from: $0) }
         Task { @MainActor in
-            if let command { perform(command) }
+            receive(message)
             replyHandler([:])
         }
+    }
+
+    /// Progress from the watch, queued by the system while the two were apart.
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        Task { @MainActor in receive(userInfo) }
+    }
+
+    @MainActor private func receive(_ message: [String: Any]) {
+        guard let data = message["command"] as? Data,
+              let command = try? JSONDecoder().decode(WatchCommand.self, from: data) else { return }
+        perform(command)
     }
 }

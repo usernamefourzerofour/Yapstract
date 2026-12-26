@@ -6,7 +6,7 @@ The developer of Yapstract does not collect any data about you.
 
 ## What stays on your iPhone
 
-Your subscriptions, favourites, playback positions, downloaded audio, transcripts and summaries are stored on your iPhone. Speech is transcribed and summarised on the iPhone by Apple's on-device models. The feed and its summaries are also sent to your own Apple Watch if you use the watch app.
+Your subscriptions, favourites, playback positions, downloaded audio, transcripts and summaries are stored on your iPhone. Speech is transcribed and summarised on the iPhone by Apple's on-device models. The feed and its summaries are also sent to your own Apple Watch if you use the watch app. When you play an episode on the watch, the watch streams it directly from the podcast's host.
 
 ## What the app connects to
 
