@@ -123,6 +123,8 @@ private struct BubbleRows: View {
         ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
             NavigationLink(value: episode) { FeedRow(episode: episode, pointsLeft: index.isMultiple(of: 2)) }
                 .navigationLinkIndicatorVisibility(.hidden)
+                // The tail already keeps the bubbles apart.
+                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .episodeActions(episode, isInFeed: isInFeed)
