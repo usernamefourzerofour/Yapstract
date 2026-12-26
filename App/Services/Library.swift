@@ -296,7 +296,7 @@ final class Library {
         save()
     }
 
-    var cleanup = AudioFiles.Cleanup(rawValue: UserDefaults.standard.string(forKey: "cleanup") ?? "") ?? .played {
+    var cleanup = AudioFiles.Cleanup(rawValue: UserDefaults.standard.string(forKey: "cleanup") ?? "") ?? .week {
         didSet {
             UserDefaults.standard.set(cleanup.rawValue, forKey: "cleanup")
             cleanUp()
