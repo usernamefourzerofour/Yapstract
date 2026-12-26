@@ -2,7 +2,7 @@ name: Yapstract
 options:
   bundleIdPrefix: dk.erik
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "26.1"
     watchOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: en

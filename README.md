@@ -16,7 +16,7 @@ Audio is deleted when an episode has been played to the end and has a summary. T
 
 ## Requirements
 
-iOS 26 and watchOS 26. Summaries need Apple Intelligence (iPhone 15 Pro or newer). The Simulator has no speech transcription, so test that on a phone.
+iOS 26.1 and watchOS 26. Summaries need Apple Intelligence (iPhone 15 Pro or newer). The Simulator has no speech transcription, so test that on a phone.
 
 ## Layout
 

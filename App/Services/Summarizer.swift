@@ -47,7 +47,7 @@ struct Summarizer {
     private let maxCharacters = 6_000
     private let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
 
-    func summarize(_ transcript: Transcript, title: String, podcast: String) async throws -> EpisodeSummary {
+    func summarize(_ transcript: YapstractCore.Transcript, title: String, podcast: String) async throws -> EpisodeSummary {
         try checkAvailability()
         var isPartial = false
         var sections: [Section] = []
@@ -102,7 +102,7 @@ struct Summarizer {
         } catch let error as LanguageModelSession.GenerationError {
             if case .exceededContextWindowSize = error, text.count > 500 {
                 // Some languages use more tokens per character: read the part in halves.
-                let halves = Transcript(segments: [TranscriptSegment(start: 0, text: text)]).chunks(maxCharacters: text.count / 2 + 1)
+                let halves = YapstractCore.Transcript(segments: [TranscriptSegment(start: 0, text: text)]).chunks(maxCharacters: text.count / 2 + 1)
                 var combined = (text: "", isPartial: false)
                 for half in halves {
                     let notes = try await self.notes(on: half.text)

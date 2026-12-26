@@ -20,14 +20,10 @@ private struct MiniPlayerAccessory: ViewModifier {
     @State private var showsPlayer = false
 
     func body(content: Content) -> some View {
-        Group {
-            if player.episode == nil {
-                content
-            } else {
-                content.tabViewBottomAccessory { MiniPlayer { showsPlayer = true } }
-            }
-        }
-        .sheet(isPresented: $showsPlayer) { PlayerView() }
+        // Switched with `isEnabled`, not `if`: that would rebuild the tabs and lose the open page.
+        content
+            .tabViewBottomAccessory(isEnabled: player.episode != nil) { MiniPlayer { showsPlayer = true } }
+            .sheet(isPresented: $showsPlayer) { PlayerView() }
     }
 }
 
