@@ -160,6 +160,7 @@ final class Player {
         if episode?.id == done.id { stop() }
         done.isPlayed = true
         done.queuePosition = nil
+        done.isSaved = false
         done.position = 0
         // The transcript and summary stay; the audio is only needed until then.
         if done.stage == .done { Library.shared.removeAudio(of: done) }

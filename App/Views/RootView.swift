@@ -7,6 +7,9 @@ struct RootView: View {
             Tab("Feed", systemImage: "list.bullet") {
                 NavigationStack { FeedView().episodeDestinations() }
             }
+            Tab("Saved", systemImage: "bookmark") {
+                NavigationStack { SavedView().episodeDestinations() }
+            }
             Tab("Podcasts", systemImage: "square.stack") {
                 NavigationStack { PodcastsView().episodeDestinations() }
             }
@@ -98,6 +101,31 @@ struct FeedView: View {
     }
 }
 
+/// The episodes the user has saved for later, also those hidden from the feed.
+struct SavedView: View {
+    @Query(filter: #Predicate<Episode> { $0.isSaved }, sort: \.published, order: .reverse) private var episodes: [Episode]
+
+    var body: some View {
+        List(episodes) { episode in
+            NavigationLink(value: episode) { FeedRow(episode: episode) }
+                .navigationLinkIndicatorVisibility(.hidden)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .episodeActions(episode)
+        }
+        .listStyle(.plain)
+        .page(Theme.feed)
+        .navigationTitle("Saved")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .overlay {
+            if episodes.isEmpty {
+                ContentUnavailableView("Nothing saved", systemImage: "bookmark",
+                                       description: Text("Swipe right on an episode and tap Save."))
+            }
+        }
+    }
+}
+
 /// An episode in the feed: what it says in a speech bubble, and below it who says it.
 struct FeedRow: View {
     let episode: Episode
@@ -121,6 +149,9 @@ struct FeedRow: View {
                             Image(systemName: "star.fill").imageScale(.small).accessibilityLabel("Favourite")
                         }
                         Text(episode.podcast?.title ?? "").lineLimit(1)
+                        if episode.isSaved {
+                            Image(systemName: "bookmark.fill").imageScale(.small).accessibilityLabel("Saved")
+                        }
                     }
                     .font(.yap(.subheadline, .bold))
                     details.font(.yap(.footnote)).lineLimit(1)
@@ -183,7 +214,13 @@ extension View {
                 }
                 .tint(Theme.tongue)
             }
-            Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }.tint(Theme.ink)
+            Button(episode.isSaved ? "Remove from saved" : "Save", systemImage: episode.isSaved ? "bookmark.slash" : "bookmark") {
+                withAnimation { episode.isSaved.toggle() }
+                Library.shared.save()
+            }
+            .tint(Theme.ink)
+            // The rows in the feed have their own play button.
+            if !isInFeed { Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }.tint(.gray) }
         }
         .swipeActions(edge: .trailing) {
             // Hidden episodes are still found by a search and on the podcast's page, where they can be brought back.
@@ -196,6 +233,10 @@ extension View {
             }
             Button(episode.isPlayed ? "Unplayed" : "Played", systemImage: episode.isPlayed ? "circle" : "checkmark") {
                 episode.isPlayed.toggle()
+                if episode.isPlayed {
+                    episode.queuePosition = nil
+                    episode.isSaved = false
+                }
                 Library.shared.save()
             }
             if episode.fileName != nil {
