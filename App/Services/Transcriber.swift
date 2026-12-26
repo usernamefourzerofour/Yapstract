@@ -82,8 +82,13 @@ struct AppleTranscriber: Transcriber {
                 try Task.checkCancellation()
             } catch {
                 await analyzer.cancelAndFinishNow()
-                // Lets it save what it has heard.
+                // Lets it save what it has heard, but does not wait for ever.
+                let limit = Task {
+                    try await Task.sleep(for: .seconds(3))
+                    collector.cancel()
+                }
                 _ = try? await collector.value
+                limit.cancel()
                 throw error
             }
             let segments = try await collector.value
