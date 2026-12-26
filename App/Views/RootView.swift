@@ -149,6 +149,10 @@ struct FeedRow: View {
                             Image(systemName: "star.fill").imageScale(.small).accessibilityLabel("Favourite")
                         }
                         Text(episode.podcast?.title ?? "").lineLimit(1)
+                        if episode.queuePosition != nil {
+                            Image(systemName: "text.line.first.and.arrowtriangle.forward").imageScale(.small)
+                                .accessibilityLabel("In the queue")
+                        }
                         if episode.isSaved {
                             Image(systemName: "bookmark.fill").imageScale(.small).accessibilityLabel("Saved")
                         }
