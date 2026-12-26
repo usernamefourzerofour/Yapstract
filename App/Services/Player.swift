@@ -58,6 +58,7 @@ final class Player {
         if episode?.id != new.id {
             savePosition()
             episode = new
+            new.queuePosition = nil
             duration = new.duration ?? 0
             time = start ?? new.position
             chapters = new.chapters
@@ -150,12 +151,15 @@ final class Player {
 
     private func finished() {
         guard let done = episode else { return }
+        // Switches before the old episode is let go, so the audio session stays active in the background.
+        if let next = Library.shared.queue.first(where: { $0.id != done.id }) { play(next) }
         markPlayed(done)
     }
 
     func markPlayed(_ done: Episode) {
         if episode?.id == done.id { stop() }
         done.isPlayed = true
+        done.queuePosition = nil
         done.position = 0
         // The transcript and summary stay; the audio is only needed until then.
         if done.stage == .done { Library.shared.removeAudio(of: done) }

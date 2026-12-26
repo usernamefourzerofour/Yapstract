@@ -39,6 +39,8 @@ final class Episode {
 
     var position: TimeInterval = 0
     var isPlayed = false
+    /// The place in the queue, lowest first. Nil when the episode is not in it.
+    var queuePosition: Int?
     /// File name inside `AudioFiles.folder`; nil when the audio is not on the phone.
     var fileName: String?
     var stageName = Stage.new.rawValue

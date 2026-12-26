@@ -39,6 +39,7 @@ struct FeedView: View {
     @Query private var podcasts: [Podcast]
     @State private var showsAdd = false
     @State private var showsSettings = false
+    @State private var showsQueue = false
     @State private var search = ""
     /// Nil when nothing is searched for.
     @State private var results: [Episode]?
@@ -70,7 +71,11 @@ struct FeedView: View {
             guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
             results = Library.shared.search(text)
         }
-        .toolbar { Button("Settings", systemImage: "gearshape") { showsSettings = true } }
+        .toolbar {
+            Button("Up next", systemImage: "text.line.first.and.arrowtriangle.forward") { showsQueue = true }
+            Button("Settings", systemImage: "gearshape") { showsSettings = true }
+        }
+        .sheet(isPresented: $showsQueue) { QueueView() }
         .sheet(isPresented: $showsSettings) { SettingsView() }
         .refreshable { await Library.shared.refresh() }
         .overlay {
@@ -168,7 +173,16 @@ struct EpisodeRow: View {
 extension View {
     func episodeActions(_ episode: Episode) -> some View {
         swipeActions(edge: .leading) {
-            Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }.tint(Theme.tongue)
+            if episode.queuePosition == nil {
+                Button("Queue", systemImage: "text.badge.plus") { Library.shared.addToQueue(episode) }.tint(Theme.tongue)
+            } else {
+                Button("Remove from queue", systemImage: "text.badge.minus") {
+                    episode.queuePosition = nil
+                    Library.shared.save()
+                }
+                .tint(Theme.tongue)
+            }
+            Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }.tint(Theme.ink)
         }
         .swipeActions(edge: .trailing) {
             Button(episode.isPlayed ? "Unplayed" : "Played", systemImage: episode.isPlayed ? "circle" : "checkmark") {

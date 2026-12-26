@@ -1,5 +1,6 @@
-import YapstractCore
+import SwiftData
 import SwiftUI
+import YapstractCore
 
 struct MiniPlayer: View {
     let open: () -> Void
@@ -32,6 +33,8 @@ private struct PlayButton: View {
 struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var player = Player.shared
+    @Query(Library.queued) private var queue: [Episode]
+    @State private var showsQueue = false
     /// Set while the user drags the slider.
     @State private var target: TimeInterval?
 
@@ -52,10 +55,23 @@ struct PlayerView: View {
                     ForEach(Player.rates, id: \.self) { Text("\(Double($0).formatted())×").tag($0) }
                 }
                 .pickerStyle(.segmented)
+                Button { showsQueue = true } label: {
+                    HStack {
+                        Image(systemName: "text.line.first.and.arrowtriangle.forward")
+                        Text(queue.first.map { "Up next: \($0.title)" } ?? "Up next").lineLimit(1)
+                        Spacer(minLength: 0)
+                        if !queue.isEmpty { Text(queue.count, format: .number).monospacedDigit() }
+                    }
+                    .font(.yap(.subheadline, .bold))
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(Theme.bubble, in: .rect(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
                 if !player.chapters.isEmpty { chapterList }
             }
             .padding(24)
         }
+        .sheet(isPresented: $showsQueue) { QueueView() }
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.paper)
         .onChange(of: player.episode == nil) { _, ended in if ended { dismiss() } }

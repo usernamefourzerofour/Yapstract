@@ -138,6 +138,21 @@ final class Library {
 
     // MARK: Episodes
 
+    static let queued = FetchDescriptor<Episode>(predicate: #Predicate { $0.queuePosition != nil },
+                                                 sortBy: [SortDescriptor(\.queuePosition)])
+
+    var queue: [Episode] { (try? context.fetch(Self.queued)) ?? [] }
+
+    func addToQueue(_ episode: Episode) {
+        episode.queuePosition = (queue.last?.queuePosition ?? 0) + 1
+        save()
+    }
+
+    func setQueue(_ episodes: [Episode]) {
+        for (index, episode) in episodes.enumerated() { episode.queuePosition = index }
+        save()
+    }
+
     func allPodcasts() -> [Podcast] { (try? context.fetch(FetchDescriptor<Podcast>())) ?? [] }
 
     func episode(id: String) -> Episode? {
