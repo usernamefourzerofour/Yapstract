@@ -24,6 +24,7 @@ Yapstract is a podcast player for iPhone and Apple Watch that transcribes and su
 
 - `Core/` is tested on Linux with Swift 6.2.
 - The app builds without warnings with Xcode 27.2. Feeds, import, favourites and playback are tested in the Simulator. Transcription starts on a phone; its result, summaries and background work are not tested there yet.
+- The watch app's look, saved episodes, mini player and player page are tested in the watch Simulator with a made-up feed. The watch plays on its own; it no longer controls the iPhone.
 - Playback on the watch is tested in the watch Simulator (streaming, speaker route, skip, pause). Not tested: a real watch, headphones, wrist down, and messages between watch and iPhone (the paired Simulators did not connect).
 - The queue and downloads on the watch are tested in the watch Simulator (download, playback without a connection, next in queue). Not tested: a real watch, and the queue passing between watch and iPhone. On the watch, changes to the queue show at once (`WatchState.apply`) and reach the iPhone with `transferUserInfo`.
 - Transcribing a 3 hour 22 minute episode has worked on a phone. The model refused parts of its summary; iOS 27 reports that with `LanguageModelError`, not `GenerationError` (`ModelError` handles both). `Summarizer` then asks for plain text, where the permissive guardrails apply; not tested on a phone yet.
