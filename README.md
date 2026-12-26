@@ -10,7 +10,8 @@ A podcast player for iPhone and Apple Watch that transcribes new episodes on the
 2. New episodes are downloaded on Wi-Fi, or also on cellular data if you allow it in the settings: the latest one when you subscribe, then up to 3 per podcast on each refresh.
 3. Apple's `SpeechTranscriber` turns the audio into text with timestamps.
 4. Apple's on-device language model takes notes on each part and writes the summary from the notes. Key points link to the place in the episode.
-5. The feed is newest first, but favourites count as 3 days newer (`FeedRanking.favoriteBoost`).
+5. The podcast's own chapters are shown, from the audio file, the feed (Podcasting 2.0 or Podlove) or a list of times in the show notes.
+6. The feed is newest first, but favourites count as 3 days newer (`FeedRanking.favoriteBoost`).
 
 Audio is deleted when an episode has been played to the end and has a summary. The transcript and summary stay.
 

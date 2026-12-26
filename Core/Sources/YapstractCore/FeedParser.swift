@@ -10,6 +10,10 @@ public struct ParsedEpisode: Equatable, Sendable {
     public var duration: TimeInterval?
     public var notes = ""
     public var audioURL: URL?
+    /// Chapters written in the feed itself (Podlove Simple Chapters).
+    public var chapters: [Chapter] = []
+    /// A JSON file with chapters (Podcasting 2.0).
+    public var chaptersURL: URL?
 }
 
 public struct ParsedFeed: Equatable, Sendable {
@@ -58,6 +62,13 @@ public final class FeedParser: NSObject, XMLParserDelegate {
             if item?.audioURL == nil, type.isEmpty || type.hasPrefix("audio"), let url = attributes["url"] {
                 item?.audioURL = Self.url(url)
             }
+        case "podcast:chapters":
+            item?.chaptersURL = attributes["url"].flatMap(Self.url)
+        case "psc:chapter":
+            // "00:01:02.500"; the fraction is optional.
+            if let title = attributes["title"], let start = attributes["start"].flatMap(Self.seconds) {
+                item?.chapters.append(Chapter(start: start, title: title))
+            }
         case "itunes:image" where item == nil:
             if let href = attributes["href"] { feed.artworkURL = Self.url(href) }
         default:
@@ -79,6 +90,7 @@ public final class FeedParser: NSObject, XMLParserDelegate {
 
         if name == "item" {
             if var done = item, let audio = done.audioURL {
+                done.chapters = Chapter.cleaned(done.chapters)
                 if done.guid.isEmpty { done.guid = audio.absoluteString }
                 feed.episodes.append(done)
             }
@@ -123,11 +135,12 @@ public final class FeedParser: NSObject, XMLParserDelegate {
     }
 
     /// "3723", "62:03" and "1:02:03" all occur in the wild.
-    static func duration(_ string: String) -> TimeInterval? {
+    static func duration(_ string: String) -> TimeInterval? { seconds(string).flatMap { $0 > 0 ? $0 : nil } }
+
+    private static func seconds(_ string: String) -> TimeInterval? {
         let parts = string.split(separator: ":", omittingEmptySubsequences: false).map { Double($0) }
         guard (1...3).contains(parts.count), !parts.contains(nil) else { return nil }
-        let seconds = parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
-        return seconds > 0 ? seconds : nil
+        return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
     }
 }
 

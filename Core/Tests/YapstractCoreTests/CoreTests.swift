@@ -138,6 +138,40 @@ private let sample = """
     }
 }
 
+@Suite struct ChapterTests {
+    @Test func readsFeedChapters() throws {
+        let feed = try FeedParser.parse(Data("""
+        <rss version="2.0" xmlns:psc="http://podlove.org/simple-chapters" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+        <channel><title>T</title><item><title>E</title><enclosure url="https://e.com/1.mp3" type="audio/mpeg"/>
+        <podcast:chapters url="https://e.com/1.json" type="application/json+chapters"/>
+        <psc:chapters version="1.2"><psc:chapter start="00:00:00" title="Intro"/><psc:chapter start="01:02:03.500" title="News"/></psc:chapters>
+        </item></channel></rss>
+        """.utf8))
+        #expect(feed.episodes[0].title == "E")
+        #expect(feed.episodes[0].chaptersURL?.absoluteString == "https://e.com/1.json")
+        #expect(feed.episodes[0].chapters == [Chapter(start: 0, title: "Intro"), Chapter(start: 3723.5, title: "News")])
+    }
+
+    @Test func readsJSON() throws {
+        let json = #"{"version":"1.2.0","chapters":[{"startTime":0,"title":"Intro"},{"startTime":9,"title":"Art","toc":false},{"startTime":30.5},{"startTime":60,"title":"News","img":"x"}]}"#
+        #expect(try Chapter.fromJSON(Data(json.utf8)) == [Chapter(start: 0, title: "Intro"), Chapter(start: 60, title: "News")])
+    }
+
+    @Test func readsTimesInNotes() {
+        let notes = """
+        Buy our mug at 10:30 today!
+        Timestamps:
+        0:00 Intro
+        (1:15) - Linux news
+        • 1:02:03 – Q&A: 5 questions
+        """
+        #expect(Chapter.fromNotes(notes) == [Chapter(start: 0, title: "Intro"), Chapter(start: 75, title: "Linux news"),
+                                             Chapter(start: 3723, title: "Q&A: 5 questions")])
+        #expect(Chapter.fromNotes("12:00 Lunch\n08:00 Breakfast").isEmpty)
+        #expect(Chapter.fromNotes("0:00 Only one").isEmpty)
+    }
+}
+
 @Suite struct WatchTests {
     @Test func stateIsTrimmedToFit() throws {
         let item = { (n: Int) in

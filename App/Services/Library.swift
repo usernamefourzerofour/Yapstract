@@ -105,18 +105,30 @@ final class Library {
 
     /// Adds the episodes that are not in the library yet and returns them.
     private func merge(_ feed: ParsedFeed, into podcast: Podcast) -> [Episode] {
-        var known = Set(podcast.episodes.map(\.guid))
+        var known = Dictionary(podcast.episodes.map { ($0.guid, $0) }, uniquingKeysWith: { first, _ in first })
         var new: [Episode] = []
         for parsed in feed.episodes {
-            guard let audio = parsed.audioURL, known.insert(parsed.guid).inserted else { continue }
+            guard let audio = parsed.audioURL else { continue }
+            if let old = known[parsed.guid] {
+                addChapters(of: parsed, to: old)
+                continue
+            }
             let episode = Episode(id: podcast.feedURL.absoluteString + "|" + parsed.guid, guid: parsed.guid,
                                   title: parsed.title, published: parsed.published ?? .now,
                                   duration: parsed.duration, notes: parsed.notes, audioURL: audio)
             context.insert(episode)
+            known[parsed.guid] = episode
+            addChapters(of: parsed, to: episode)
             episode.podcast = podcast
             new.append(episode)
         }
         return new
+    }
+
+    /// Podcasts often add the chapters some time after the episode.
+    private func addChapters(of parsed: ParsedEpisode, to episode: Episode) {
+        if let url = parsed.chaptersURL, episode.chaptersURL != url { episode.chaptersURL = url }
+        if !parsed.chapters.isEmpty, episode.chaptersData == nil { episode.storedChapters = parsed.chapters }
     }
 
     // MARK: Episodes

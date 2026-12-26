@@ -12,6 +12,8 @@ final class Player {
     private(set) var isPlaying = false
     private(set) var time: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
+    private var chapters: [Chapter] = []
+    var chapter: Chapter? { chapters.last { $0.start <= time } }
     var rate: Float = UserDefaults.standard.object(forKey: "rate") as? Float ?? 1 {
         didSet {
             UserDefaults.standard.set(rate, forKey: "rate")
@@ -59,6 +61,11 @@ final class Player {
             episode = new
             duration = new.duration ?? 0
             time = start ?? new.position
+            chapters = new.chapters
+            Task {
+                await ChapterLoader.load(for: new)
+                if episode?.id == new.id { chapters = new.chapters }
+            }
             // Plays the downloaded file, or streams when there is none.
             player.replaceCurrentItem(with: AVPlayerItem(url: new.localFile ?? new.audioURL))
             if time > 0 { seek(to: time) }

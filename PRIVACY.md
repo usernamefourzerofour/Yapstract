@@ -10,7 +10,7 @@ Your subscriptions, favourites, playback positions, downloaded audio, transcript
 
 ## What the app connects to
 
-- **The podcasts you subscribe to.** Feeds, artwork and audio are fetched directly from each podcast's host. As with any podcast app, the host can see your IP address and which files you request.
+- **The podcasts you subscribe to.** Feeds, artwork, chapters and audio are fetched directly from each podcast's host. As with any podcast app, the host can see your IP address and which files you request.
 - **Apple.** When you add an Apple Podcasts link, the show's ID is sent to Apple's public lookup service to find its feed. iOS may also download Apple's speech models.
 
 ## What the app does not do

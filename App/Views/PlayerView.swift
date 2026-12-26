@@ -41,6 +41,10 @@ struct PlayerView: View {
             VStack(spacing: 4) {
                 Text(player.episode?.title ?? "").font(.title3.bold()).multilineTextAlignment(.center).lineLimit(3)
                 Text(player.episode?.podcast?.title ?? "").foregroundStyle(.secondary)
+                if let chapter = player.chapter {
+                    Label(chapter.title, systemImage: "list.bullet").font(.subheadline).lineLimit(2).padding(.top, 4)
+                        .accessibilityLabel("Chapter: \(chapter.title)")
+                }
             }
             VStack {
                 Slider(value: Binding { target ?? min(player.time, player.duration) } set: { target = $0 },

@@ -5,12 +5,14 @@ struct EpisodeView: View {
     let episode: Episode
     @State private var search = ""
     @State private var transcript: Transcript?
+    @State private var chapters: [Chapter] = []
 
     var body: some View {
         List {
             if search.isEmpty {
                 header
                 summary
+                if !chapters.isEmpty { chapterSection }
                 if !episode.notes.isEmpty {
                     Section("Show notes") { Text(episode.notes).textSelection(.enabled) }
                 }
@@ -21,6 +23,11 @@ struct EpisodeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(TranscriptSearch(isActive: transcript != nil, text: $search))
         .task(id: episode.transcriptData?.count) { transcript = episode.transcript }
+        .task(id: episode.fileName) {
+            chapters = episode.chapters
+            await ChapterLoader.load(for: episode)
+            chapters = episode.chapters
+        }
     }
 
     private var header: some View {
@@ -91,21 +98,37 @@ struct EpisodeView: View {
         }
     }
 
+    private var chapterSection: some View {
+        Section("Chapters") {
+            ForEach(chapters, id: \.self) { chapter in
+                TimedRow(start: chapter.start, text: chapter.title) { Player.shared.play(episode, at: chapter.start) }
+            }
+        }
+    }
+
     private func transcriptSection(_ transcript: Transcript) -> some View {
         let matches = transcript.matches(search)
         return Section("Transcript") {
             ForEach(matches, id: \.self) { index in
                 let segment = transcript.segments[index]
-                Button {
-                    Player.shared.play(episode, at: segment.start)
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(TimeText.clock(segment.start)).font(.caption.monospacedDigit()).frame(minWidth: 48, alignment: .leading)
-                        Text(segment.text).foregroundStyle(Color.primary)
-                    }
-                }
+                TimedRow(start: segment.start, text: segment.text) { Player.shared.play(episode, at: segment.start) }
             }
             if matches.isEmpty { Text("No matches").foregroundStyle(.secondary) }
+        }
+    }
+}
+
+private struct TimedRow: View {
+    let start: TimeInterval
+    let text: String
+    let play: () -> Void
+
+    var body: some View {
+        Button(action: play) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(TimeText.clock(start)).font(.caption.monospacedDigit()).frame(minWidth: 48, alignment: .leading)
+                Text(text).foregroundStyle(Color.primary)
+            }
         }
     }
 }

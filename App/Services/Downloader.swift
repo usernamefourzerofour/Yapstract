@@ -61,6 +61,8 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
                 try FileManager.default.moveItem(at: location, to: AudioFiles.folder.appending(path: name))
                 episode.fileName = name
                 episode.stage = .waiting
+                // Now, because the audio may be deleted later.
+                Task { await ChapterLoader.load(for: episode) }
             } catch {
                 episode.fail(error)
             }

@@ -47,6 +47,10 @@ final class Episode {
     var failure: String?
     @Attribute(.externalStorage) var transcriptData: Data?
     var summaryData: Data?
+    var chaptersData: Data?
+    var chaptersURL: URL?
+    /// True when the stored chapters come from the audio file, not from the feed.
+    var hasAudioChapters = false
 
     init(id: String, guid: String, title: String, published: Date, duration: TimeInterval?, notes: String, audioURL: URL) {
         self.id = id
@@ -74,6 +78,17 @@ final class Episode {
     var summary: EpisodeSummary? {
         get { summaryData.flatMap { try? JSONDecoder().decode(EpisodeSummary.self, from: $0) } }
         set { summaryData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    var storedChapters: [Chapter] {
+        get { chaptersData.flatMap { try? JSONDecoder().decode([Chapter].self, from: $0) } ?? [] }
+        set { chaptersData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+    }
+
+    /// The podcast's own chapters: from the audio file or the feed, else the times in the show notes.
+    var chapters: [Chapter] {
+        let stored = storedChapters
+        return stored.isEmpty ? Chapter.fromNotes(notes) : stored
     }
 
     var localFile: URL? { fileName.map { AudioFiles.folder.appending(path: $0) } }
