@@ -61,6 +61,7 @@ struct FeedView: View {
         .listStyle(.plain)
         .page(Theme.feed)
         .navigationTitle("Feed")
+        .navigationBarTitleDisplayMode(.large)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search episodes")
         .task(id: search) {
             let text = search.trimmingCharacters(in: .whitespaces)
@@ -101,7 +102,7 @@ struct FeedRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(episode.title).font(.yap(.title3, .heavy)).lineLimit(3)
                 if let overview = episode.summary?.overview {
-                    Text(overview).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(4)
+                    Text(overview).font(.yap(.subheadline)).foregroundStyle(Color.primary.opacity(0.75)).lineLimit(4)
                 } else if !episode.statusText.isEmpty {
                     EpisodeProgress(episode: episode)
                 }

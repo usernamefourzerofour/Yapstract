@@ -38,6 +38,7 @@ struct PodcastsView: View {
         .listStyle(.plain)
         .page()
         .navigationTitle("Podcasts")
+        .navigationBarTitleDisplayMode(.large)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search podcasts")
         .toolbar { Button("Add podcasts", systemImage: "plus") { showsAdd = true } }
         .overlay {
@@ -67,7 +68,6 @@ struct FavoriteButton: View {
             Library.shared.save()
         }
         .labelStyle(.iconOnly)
-        .tint(.yellow)
     }
 }
 
@@ -94,6 +94,7 @@ struct PodcastView: View {
                     .onChange(of: podcast.language) { Library.shared.save() }
                 }
             }
+            .listRowBackground(Theme.bubble)
             Section {
                 ForEach(episodes) { episode in
                     NavigationLink(value: episode) { EpisodeRow(episode: episode) }
@@ -102,6 +103,7 @@ struct PodcastView: View {
             } header: {
                 SectionTitle("Episodes")
             }
+            .listRowBackground(Theme.bubble)
         }
         .page()
         .navigationBarTitleDisplayMode(.inline)
@@ -146,11 +148,13 @@ struct AddPodcastsView: View {
                 } footer: {
                     Text("Paste one or more RSS feeds or Apple Podcasts links. In Apple Podcasts, open a show and choose Share › Copy Link.")
                 }
+                .listRowBackground(Theme.bubble)
                 Section {
                     Button("Choose an OPML file") { showsFiles = true }.disabled(isWorking)
                 } footer: {
                     Text("Most podcast apps can export your subscriptions as an OPML file.")
                 }
+                .listRowBackground(Theme.bubble)
                 Section {
                     Link("1. Get the shortcut", destination: Self.shortcutURL)
                     Link("2. Import my shows", destination: Self.runShortcutURL)
@@ -159,6 +163,7 @@ struct AddPodcastsView: View {
                 } footer: {
                     Text("Apple Podcasts does not let other apps read your library, but a shortcut can. Add it once and keep its name. Then import your shows, and again whenever you follow new ones.")
                 }
+                .listRowBackground(Theme.bubble)
             }
             .page()
             .navigationTitle("Add podcasts")

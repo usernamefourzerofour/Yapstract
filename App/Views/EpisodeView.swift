@@ -20,6 +20,7 @@ struct EpisodeView: View {
                     } header: {
                         SectionTitle("Show notes")
                     }
+                    .listRowBackground(Theme.bubble)
                 }
             }
             if let transcript { transcriptSection(transcript) }
@@ -132,6 +133,7 @@ struct EpisodeView: View {
         } header: {
             SectionTitle("Chapters")
         }
+        .listRowBackground(Theme.bubble)
     }
 
     private func transcriptSection(_ transcript: Transcript) -> some View {
@@ -145,6 +147,7 @@ struct EpisodeView: View {
         } header: {
             SectionTitle("Transcript")
         }
+        .listRowBackground(Theme.bubble)
     }
 }
 

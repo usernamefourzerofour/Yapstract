@@ -17,24 +17,25 @@ struct ChapterBar: View {
             Canvas { context, size in
                 let starts = [0] + chapters.map(\.start).filter { $0 > 0 && $0 < duration }
                 let played = CGRect(x: 0, y: 0, width: size.width * fraction, height: size.height)
-                let height: CGFloat = isDragging ? 12 : 8
+                let height: CGFloat = isDragging ? 14 : 10
                 for (index, start) in starts.enumerated() {
                     let end = index + 1 < starts.count ? starts[index + 1] : duration
                     let left = size.width * start / duration
                     let gap: CGFloat = index + 1 < starts.count ? 3 : 0
                     let rect = CGRect(x: left, y: (size.height - height) / 2,
                                       width: max(size.width * end / duration - left - gap, 1), height: height)
-                    let shape = Path(roundedRect: rect, cornerRadius: min(height, rect.width) / 2)
-                    context.fill(shape, with: .color(Theme.track))
+                    let shape = Path(roundedRect: rect, cornerRadius: min(3, rect.width / 2))
+                    let isCurrent = start <= time && time < end
+                    context.fill(shape, with: .color(isCurrent ? Theme.tongue.opacity(0.45) : Theme.track))
                     var front = context
                     front.clip(to: Path(played))
-                    front.fill(shape, with: .color(start <= time && time < end ? Theme.tongue : .accentColor))
+                    front.fill(shape, with: .color(isCurrent ? Theme.tongue : .accentColor))
                 }
             }
             .overlay(alignment: .leading) {
                 Circle().fill(Theme.button).shadow(color: .black.opacity(0.25), radius: 3, y: 1)
-                    .frame(width: 24, height: 24)
-                    .offset(x: (width - 24) * fraction)
+                    .frame(width: 20, height: 20)
+                    .offset(x: (width - 20) * fraction)
             }
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0)
