@@ -3,7 +3,8 @@ import AppIntents
 /// Lets a shortcut hand over the subscriptions it reads from Apple Podcasts.
 struct ImportPodcastsIntent: AppIntent {
     static let title: LocalizedStringResource = "Import Podcasts"
-    static let description = IntentDescription("Adds podcasts from feed addresses, Apple Podcasts links or OPML text.")
+    // Apple rejects builds whose intent texts contain the word "Apple" (error 90626).
+    static let description = IntentDescription("Adds podcasts from feed addresses, podcast links or OPML text.")
 
     @Parameter(title: "Links or OPML", inputOptions: String.IntentInputOptions(multiline: true))
     var text: String
