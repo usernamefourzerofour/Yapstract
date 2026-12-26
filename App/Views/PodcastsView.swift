@@ -109,6 +109,11 @@ struct AddPodcastsView: View {
     @State private var showsFiles = false
     @State private var message: String?
 
+    /// Reads the shows from the Apple Podcasts library and passes their links to `ImportPodcastsIntent`.
+    private static let shortcutURL = URL(string: "https://www.icloud.com/shortcuts/81b00ec5f2b84e5eb53850a823ab3165")!
+    /// Finds the shortcut by the name it has in the link above.
+    private static let runShortcutURL = URL(string: "shortcuts://run-shortcut?name=Apple%20Podcasts%20to%20Yapstract")!
+
     var body: some View {
         NavigationStack {
             Form {
@@ -131,9 +136,13 @@ struct AddPodcastsView: View {
                 } footer: {
                     Text("Most podcast apps can export your subscriptions as an OPML file.")
                 }
-                Section("All your Apple Podcasts shows") {
-                    Text("Apple Podcasts does not let other apps read your library, but a shortcut can. In the Shortcuts app, make a shortcut that gets the podcasts from your library, gets their feed URLs, and passes them to Yapstract's Import Podcasts action.")
-                        .font(.subheadline)
+                Section {
+                    Link("1. Get the shortcut", destination: Self.shortcutURL)
+                    Link("2. Import my shows", destination: Self.runShortcutURL)
+                } header: {
+                    Text("All your Apple Podcasts shows")
+                } footer: {
+                    Text("Apple Podcasts does not let other apps read your library, but a shortcut can. Add it once and keep its name. Then import your shows, and again whenever you follow new ones.")
                 }
             }
             .navigationTitle("Add podcasts")

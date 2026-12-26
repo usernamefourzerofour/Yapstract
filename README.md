@@ -6,7 +6,7 @@ A podcast player for iPhone and Apple Watch that transcribes new episodes on the
 
 ## How it works
 
-1. Subscribe with an RSS address, an Apple Podcasts link, an OPML file, or the "Import Podcasts" Shortcuts action.
+1. Subscribe with an RSS address, an Apple Podcasts link, an OPML file, or import all your Apple Podcasts shows with a ready-made shortcut.
 2. New episodes are downloaded on Wi-Fi: the latest one when you subscribe, then up to 3 per podcast on each refresh.
 3. Apple's `SpeechTranscriber` turns the audio into text with timestamps.
 4. Apple's on-device language model takes notes on each part and writes the summary from the notes. Key points link to the place in the episode.
