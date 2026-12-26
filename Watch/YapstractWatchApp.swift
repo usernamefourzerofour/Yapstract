@@ -34,10 +34,9 @@ struct RootView: View {
                 .navigationDestination(for: Page.self) { EpisodesPage(page: $0) }
                 .navigationDestination(for: WatchState.Item.self) { EpisodeView(id: $0.id, fallback: $0) }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if player.item != nil { MiniPlayer { showsPlayer = true } }
+        .overlay(alignment: .bottom) {
+            if player.item != nil { MiniPlayer { showsPlayer = true }.ignoresSafeArea(edges: .bottom) }
         }
-        .ignoresSafeArea(edges: .bottom)
         .sheet(isPresented: $showsPlayer) { PlayerView() }
         .modifier(FailureAlerts())
     }
@@ -63,6 +62,7 @@ struct FeedView: View {
                     .listRowBackground(Color.clear)
             }
         }
+        .roomForMiniPlayer()
         .navigationTitle("Feed")
     }
 
@@ -90,6 +90,7 @@ struct EpisodesPage: View {
 
     var body: some View {
         List { BubbleRows(items: items) }
+            .roomForMiniPlayer()
             .navigationTitle(title)
             .overlay {
                 if items.isEmpty { ContentUnavailableView(empty.0, systemImage: empty.1, description: Text(empty.2)) }

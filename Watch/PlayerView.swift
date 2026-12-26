@@ -24,6 +24,19 @@ struct MiniPlayer: View {
     }
 }
 
+extension View {
+    /// Lets the last row of a list scroll clear of the mini player.
+    func roomForMiniPlayer() -> some View { modifier(MiniPlayerRoom()) }
+}
+
+private struct MiniPlayerRoom: ViewModifier {
+    @Environment(WatchPlayer.self) private var player
+
+    func body(content: Content) -> some View {
+        content.contentMargins(.bottom, player.item == nil ? nil : 52, for: .scrollContent)
+    }
+}
+
 private struct PlayButton: View {
     @Environment(WatchPlayer.self) private var player
     let size: CGFloat
@@ -88,6 +101,8 @@ struct PlayerView: View {
             }
             .navigationDestination(for: WatchState.Item.self) { EpisodeView(id: $0.id, fallback: $0) }
         }
+        // The system fills the close button with the tint.
+        .tint(Theme.track)
         .onChange(of: player.item == nil) { _, ended in if ended { dismiss() } }
     }
 

@@ -27,6 +27,7 @@ struct EpisodeView: View {
                 .font(.yap(.body, .bold))
                 .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bubble))
         }
+        .roomForMiniPlayer()
         .navigationTitle(item.podcast)
     }
 
