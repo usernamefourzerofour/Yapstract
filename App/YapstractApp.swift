@@ -25,6 +25,7 @@ struct YapstractApp: App {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Theme.setUpNavigationTitles()
         Processor.shared.registerBackgroundTasks()
         WatchBridge.shared.activate()
         Processor.shared.recover()

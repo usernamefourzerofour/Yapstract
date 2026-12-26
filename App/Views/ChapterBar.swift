@@ -25,14 +25,14 @@ struct ChapterBar: View {
                     let rect = CGRect(x: left, y: (size.height - height) / 2,
                                       width: max(size.width * end / duration - left - gap, 1), height: height)
                     let shape = Path(roundedRect: rect, cornerRadius: min(height, rect.width) / 2)
-                    context.fill(shape, with: .color(.secondary.opacity(0.3)))
+                    context.fill(shape, with: .color(Theme.track))
                     var front = context
                     front.clip(to: Path(played))
-                    front.fill(shape, with: .color(.accentColor))
+                    front.fill(shape, with: .color(start <= time && time < end ? Theme.tongue : .accentColor))
                 }
             }
             .overlay(alignment: .leading) {
-                Circle().fill(.white).shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                Circle().fill(Theme.button).shadow(color: .black.opacity(0.25), radius: 3, y: 1)
                     .frame(width: 24, height: 24)
                     .offset(x: (width - 24) * fraction)
             }

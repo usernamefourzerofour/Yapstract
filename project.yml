@@ -30,6 +30,7 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
+        UIAppFonts: [Gabarito.ttf]
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIBackgroundModes: [audio, fetch, processing]
@@ -41,6 +42,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dk.erik.yapstract
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         # XcodeGen's iOS preset sets "1,2" (iPhone + iPad) per target.
         TARGETED_DEVICE_FAMILY: "1"
   YapstractWatch:
@@ -64,6 +66,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dk.erik.yapstract.watchkitapp
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 schemes:
   Yapstract:
     build:

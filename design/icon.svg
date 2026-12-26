@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <clipPath id="mouth"><path d="M236 268H788a64 64 0 0 1 64 64V410C852 624 722 748 540 762L404 872C386 886 364 874 366 852L374 738C246 694 172 578 172 410V332a64 64 0 0 1 64-64Z"/></clipPath>
+  <rect width="1024" height="1024" fill="#FFC91F"/>
+  <path d="M236 268H788a64 64 0 0 1 64 64V410C852 624 722 748 540 762L404 872C386 886 364 874 366 852L374 738C246 694 172 578 172 410V332a64 64 0 0 1 64-64Z" fill="#17130A"/>
+  <g clip-path="url(#mouth)">
+    <rect x="236" y="228" width="552" height="164" rx="48" fill="#fff"/>
+    <ellipse cx="560" cy="720" rx="236" ry="170" fill="#FF7C9C"/>
+  </g>
+</svg>

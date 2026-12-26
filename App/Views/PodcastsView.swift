@@ -23,18 +23,20 @@ struct PodcastsView: View {
                 HStack(spacing: 12) {
                     Artwork(url: podcast.artworkURL, size: 56)
                     VStack(alignment: .leading) {
-                        Text(podcast.title).font(.headline).lineLimit(2)
-                        Text(podcast.author).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(podcast.title).font(.yap(.headline, .bold)).lineLimit(2)
+                        Text(podcast.author).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                     FavoriteButton(podcast: podcast).buttonStyle(.borderless)
                 }
             }
+            .listRowBackground(Color.clear)
             .swipeActions {
                 Button("Unsubscribe", systemImage: "trash") { toRemove = podcast }.tint(.red)
             }
         }
         .listStyle(.plain)
+        .page()
         .navigationTitle("Podcasts")
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search podcasts")
         .toolbar { Button("Add podcasts", systemImage: "plus") { showsAdd = true } }
@@ -81,8 +83,8 @@ struct PodcastView: View {
                 HStack(spacing: 16) {
                     Artwork(url: podcast.artworkURL, size: 96)
                     VStack(alignment: .leading) {
-                        Text(podcast.title).font(.title3.bold())
-                        Text(podcast.author).foregroundStyle(.secondary)
+                        Text(podcast.title).font(.yap(.title2, .heavy))
+                        Text(podcast.author).font(.yap(.subheadline)).foregroundStyle(.secondary)
                     }
                 }
                 if !languages.isEmpty {
@@ -92,13 +94,16 @@ struct PodcastView: View {
                     .onChange(of: podcast.language) { Library.shared.save() }
                 }
             }
-            Section("Episodes") {
+            Section {
                 ForEach(episodes) { episode in
-                    NavigationLink(value: episode) { EpisodeRow(episode: episode, showsPodcast: false) }
+                    NavigationLink(value: episode) { EpisodeRow(episode: episode) }
                         .episodeActions(episode)
                 }
+            } header: {
+                SectionTitle("Episodes")
             }
         }
+        .page()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { FavoriteButton(podcast: podcast) }
         .task { languages = await SpeechTranscriber.supportedLocales.map { $0.identifier(.bcp47) } }
@@ -155,6 +160,7 @@ struct AddPodcastsView: View {
                     Text("Apple Podcasts does not let other apps read your library, but a shortcut can. Add it once and keep its name. Then import your shows, and again whenever you follow new ones.")
                 }
             }
+            .page()
             .navigationTitle("Add podcasts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

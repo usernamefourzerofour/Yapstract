@@ -52,10 +52,14 @@ struct FeedView: View {
 
     var body: some View {
         List(results ?? Library.ranked(episodes)) { episode in
-            NavigationLink(value: episode) { EpisodeRow(episode: episode, showsPodcast: true) }
+            NavigationLink(value: episode) { FeedRow(episode: episode) }
+                .navigationLinkIndicatorVisibility(.hidden)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
                 .episodeActions(episode)
         }
         .listStyle(.plain)
+        .page(Theme.feed)
         .navigationTitle("Feed")
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search episodes")
         .task(id: search) {
@@ -75,7 +79,7 @@ struct FeedView: View {
                 } description: {
                     Text("Add a podcast, or import your subscriptions from Apple Podcasts.")
                 } actions: {
-                    Button("Add podcasts") { showsAdd = true }.buttonStyle(.borderedProminent)
+                    Button("Add podcasts") { showsAdd = true }.buttonStyle(MainButtonStyle())
                 }
             } else if let results {
                 if results.isEmpty { ContentUnavailableView.search(text: search) }
@@ -88,37 +92,73 @@ struct FeedView: View {
     }
 }
 
-struct EpisodeRow: View {
+/// An episode in the feed: what it says in a speech bubble, and below it who says it.
+struct FeedRow: View {
     let episode: Episode
-    let showsPodcast: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if showsPodcast { Artwork(url: episode.podcast?.artworkURL, size: 56) }
-            VStack(alignment: .leading, spacing: 3) {
-                if showsPodcast, let podcast = episode.podcast {
-                    HStack(spacing: 4) {
-                        if podcast.isFavorite {
-                            Image(systemName: "star.fill").foregroundStyle(.yellow).accessibilityLabel("Favourite")
-                        }
-                        Text(podcast.title).lineLimit(1)
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
-                }
-                Text(episode.title).font(.headline).lineLimit(2)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(episode.title).font(.yap(.title3, .heavy)).lineLimit(3)
                 if let overview = episode.summary?.overview {
-                    Text(overview).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                    Text(overview).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(4)
+                } else if !episode.statusText.isEmpty {
+                    EpisodeProgress(episode: episode)
                 }
-                HStack(spacing: 6) {
-                    Text(episode.published, format: .dateTime.day().month())
-                    if let duration = episode.duration {
-                        Text(Duration.seconds(duration), format: .units(allowed: [.hours, .minutes], width: .narrow))
-                    }
-                    if !episode.statusText.isEmpty, episode.stage != .done { Text(episode.statusText) }
-                    if let progress = episode.progress { Text(progress, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
-                }
-                .font(.caption).foregroundStyle(.secondary)
             }
+            .modifier(Bubble())
+            HStack(spacing: 10) {
+                Artwork(url: episode.podcast?.artworkURL, size: 44)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) {
+                        if episode.podcast?.isFavorite == true {
+                            Image(systemName: "star.fill").imageScale(.small).accessibilityLabel("Favourite")
+                        }
+                        Text(episode.podcast?.title ?? "").lineLimit(1)
+                    }
+                    .font(.yap(.subheadline, .bold))
+                    details.font(.yap(.footnote)).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.buttonLabel)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.button, in: .circle)
+            }
+        }
+        .opacity(episode.isPlayed ? 0.6 : 1)
+    }
+
+    private var details: Text {
+        let date = Text(episode.published, format: .dateTime.day().month())
+        guard let duration = episode.duration else { return date }
+        let length = Text(Duration.seconds(duration), format: .units(allowed: [.hours, .minutes], width: .narrow))
+        guard let summary = episode.summary else { return Text("\(date), \(length) of talk") }
+        return Text("\(date), \(length) of talk, \(Text("\(summary.readingMinutes) min read").fontWeight(.heavy))")
+    }
+}
+
+/// An episode on its podcast's page.
+struct EpisodeRow: View {
+    let episode: Episode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(episode.title).font(.yap(.headline, .bold)).lineLimit(3)
+            if let overview = episode.summary?.overview {
+                Text(overview).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
+            }
+            HStack(spacing: 6) {
+                Text(episode.published, format: .dateTime.day().month())
+                if let duration = episode.duration {
+                    Text(Duration.seconds(duration), format: .units(allowed: [.hours, .minutes], width: .narrow))
+                }
+                if !episode.statusText.isEmpty, episode.stage != .done { Text(episode.statusText) }
+                if let progress = episode.progress { Text(progress, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
+            }
+            .font(.yap(.footnote)).foregroundStyle(.secondary)
         }
         .opacity(episode.isPlayed ? 0.6 : 1)
     }
@@ -127,7 +167,7 @@ struct EpisodeRow: View {
 extension View {
     func episodeActions(_ episode: Episode) -> some View {
         swipeActions(edge: .leading) {
-            Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }.tint(.accentColor)
+            Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }.tint(Theme.tongue)
         }
         .swipeActions(edge: .trailing) {
             Button(episode.isPlayed ? "Unplayed" : "Played", systemImage: episode.isPlayed ? "circle" : "checkmark") {

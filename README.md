@@ -47,4 +47,4 @@ Yapstract is a hobby project, openly "vibe coded" with the help of AI (Claude by
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The Gabarito font in `App/Fonts/` has its own licence, the [SIL Open Font License](App/Fonts/Gabarito-OFL.txt).

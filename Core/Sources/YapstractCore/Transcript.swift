@@ -71,6 +71,12 @@ public struct EpisodeSummary: Codable, Equatable, Sendable {
     /// True when the language model refused parts of the transcript.
     public var isPartial: Bool
 
+    /// At 220 words a minute, and never less than one.
+    public var readingMinutes: Int {
+        let words = ([overview] + keyPoints.map(\.text)).joined(separator: " ").split(whereSeparator: \.isWhitespace).count
+        return max(1, Int((Double(words) / 220).rounded(.up)))
+    }
+
     public init(overview: String, keyPoints: [KeyPoint], isPartial: Bool) {
         self.overview = overview
         self.keyPoints = keyPoints

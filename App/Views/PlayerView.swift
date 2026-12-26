@@ -8,7 +8,7 @@ struct MiniPlayer: View {
     var body: some View {
         HStack {
             Button(action: open) {
-                Text(player.episode?.title ?? "").font(.subheadline).lineLimit(1)
+                Text(player.episode?.title ?? "").font(.yap(.subheadline, .bold)).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(.rect)
             }
@@ -35,66 +35,119 @@ struct PlayerView: View {
     /// Set while the user drags the slider.
     @State private var target: TimeInterval?
 
+    /// Follows the finger, to find a chapter by dragging.
+    private var chapterIndex: Int? { player.chapters.lastIndex { $0.start <= target ?? player.time } }
+
     var body: some View {
-        VStack(spacing: 28) {
-            Artwork(url: player.episode?.podcast?.artworkURL, size: 260)
-            VStack(spacing: 4) {
-                Text(player.episode?.title ?? "").font(.title3.bold()).multilineTextAlignment(.center).lineLimit(3)
-                Text(player.episode?.podcast?.title ?? "").foregroundStyle(.secondary)
-                // Follows the finger, to find a chapter by dragging.
-                if let chapter = player.chapters.last(where: { $0.start <= target ?? player.time }) {
-                    Menu {
-                        ForEach(player.chapters, id: \.self) { item in
-                            Button {
-                                player.seek(to: item.start)
-                            } label: {
-                                Text(item.title)
-                                Text(TimeText.clock(item.start))
-                                if item == chapter { Image(systemName: "checkmark") }
-                            }
-                        }
-                    } label: {
-                        Label(chapter.title, systemImage: "list.bullet").font(.subheadline).lineLimit(2)
-                            .frame(minHeight: 44)
-                    }
-                    .menuOrder(.fixed)
-                    .tint(.primary)
-                    .accessibilityLabel("Chapter: \(chapter.title)")
+        ScrollView {
+            VStack(spacing: 20) {
+                Artwork(url: player.episode?.podcast?.artworkURL, size: 236)
+                VStack(spacing: 4) {
+                    Text(player.episode?.podcast?.title ?? "").font(.yap(.subheadline, .bold)).foregroundStyle(.secondary)
+                    Text(player.episode?.title ?? "").font(.yap(.title2, .black)).multilineTextAlignment(.center).lineLimit(3)
                 }
-            }
-            VStack {
-                let position = Binding { target ?? min(player.time, player.duration) } set: { target = $0 }
-                if player.chapters.count > 1, player.duration > 0 {
-                    ChapterBar(time: position, duration: player.duration, chapters: player.chapters, onEditingChanged: seek)
-                } else {
-                    Slider(value: position, in: 0...max(player.duration, 1)) {
-                        Text("Position")
-                    } onEditingChanged: {
-                        seek($0)
-                    }
+                timeline
+                controls
+                Picker("Speed", selection: $player.rate) {
+                    ForEach(Player.rates, id: \.self) { Text("\(Double($0).formatted())×").tag($0) }
                 }
-                HStack {
-                    Text(TimeText.clock(target ?? player.time))
-                    Spacer()
-                    Text(TimeText.clock(player.duration))
-                }
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .pickerStyle(.segmented)
+                if !player.chapters.isEmpty { chapterList }
             }
-            HStack(spacing: 44) {
-                Button("Back 15 seconds", systemImage: "gobackward.15") { player.skip(-15) }.font(.title)
-                PlayButton().font(.system(size: 52))
-                Button("Forward 30 seconds", systemImage: "goforward.30") { player.skip(30) }.font(.title)
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.plain)
-            Picker("Speed", selection: $player.rate) {
-                ForEach(Player.rates, id: \.self) { Text("\(Double($0).formatted())×").tag($0) }
-            }
-            .pickerStyle(.segmented)
+            .padding(24)
         }
-        .padding(24)
         .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.paper)
         .onChange(of: player.episode == nil) { _, ended in if ended { dismiss() } }
+    }
+
+    private var timeline: some View {
+        VStack(spacing: 2) {
+            if let chapterIndex {
+                Text(player.chapters[chapterIndex].title).font(.yap(.subheadline, .bold)).lineLimit(1)
+                    .accessibilityLabel("Chapter: \(player.chapters[chapterIndex].title)")
+            }
+            let position = Binding { target ?? min(player.time, player.duration) } set: { target = $0 }
+            if player.chapters.count > 1, player.duration > 0 {
+                ChapterBar(time: position, duration: player.duration, chapters: player.chapters, onEditingChanged: seek)
+            } else {
+                Slider(value: position, in: 0...max(player.duration, 1)) {
+                    Text("Position")
+                } onEditingChanged: {
+                    seek(isEditing: $0)
+                }
+            }
+            HStack {
+                Text(TimeText.clock(target ?? player.time))
+                Spacer()
+                Text(TimeText.clock(player.duration)).foregroundStyle(.secondary)
+            }
+            .font(.yap(.footnote, .bold)).monospacedDigit()
+        }
+    }
+
+    private var controls: some View {
+        HStack {
+            if player.chapters.count > 1 {
+                Button("Previous chapter", systemImage: "backward.end.fill") { previousChapter() }.font(.title3)
+                Spacer()
+            }
+            Button("Back 15 seconds", systemImage: "gobackward.15") { player.skip(-15) }.font(.title)
+            Spacer()
+            PlayButton().font(.system(size: 30))
+                .foregroundStyle(Theme.buttonLabel)
+                .frame(width: 72, height: 72)
+                .background(Theme.button, in: .circle)
+            Spacer()
+            Button("Forward 30 seconds", systemImage: "goforward.30") { player.skip(30) }.font(.title)
+            if player.chapters.count > 1 {
+                Spacer()
+                Button("Next chapter", systemImage: "forward.end.fill") { nextChapter() }.font(.title3)
+                    .disabled(chapterIndex == player.chapters.count - 1)
+            }
+        }
+        .frame(maxWidth: 320)
+        .labelStyle(.iconOnly)
+        .buttonStyle(.plain)
+    }
+
+    private var chapterList: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SectionTitle("Chapters").padding(.bottom, 4)
+            ForEach(Array(player.chapters.enumerated()), id: \.offset) { index, chapter in
+                let isCurrent = index == chapterIndex
+                Button {
+                    player.seek(to: chapter.start)
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(TimeText.clock(chapter.start)).monospacedDigit().frame(minWidth: 50, alignment: .leading)
+                        Text(chapter.title)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.yap(.body, isCurrent ? .heavy : .medium))
+                    .foregroundStyle(isCurrent ? Theme.ink : Color.primary)
+                    .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 44)
+                    .background(isCurrent ? Theme.sun : .clear, in: .rect(cornerRadius: 14))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            }
+            .padding(.horizontal, -14)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Goes to the start of this chapter, or to the one before within its first seconds.
+    private func previousChapter() {
+        guard let index = chapterIndex else { return player.seek(to: 0) }
+        let isAtStart = player.time - player.chapters[index].start < 3
+        player.seek(to: isAtStart ? (index > 0 ? player.chapters[index - 1].start : 0) : player.chapters[index].start)
+    }
+
+    private func nextChapter() {
+        let next = (chapterIndex ?? -1) + 1
+        if player.chapters.indices.contains(next) { player.seek(to: player.chapters[next].start) }
     }
 
     private func seek(isEditing: Bool) {

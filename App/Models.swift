@@ -115,7 +115,7 @@ final class Episode {
         case .downloading:
             isAutomaticDownload && Connection.shared.isExpensive && !Connection.shared.usesCellularData ? "Waiting for Wi-Fi" : "Downloading"
         case .waiting: "Waiting for summary"
-        case .transcribing: "Transcribing"
+        case .transcribing: "Listening for you"
         case .summarizing: "Summarising"
         case .done: "Summary ready"
         case .failed: "Needs attention"
