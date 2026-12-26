@@ -119,6 +119,20 @@ final class Library {
         return (added, failed)
     }
 
+    /// An OPML file with every podcast, to share or keep. Nil when there are none.
+    func exportFile() -> URL? {
+        let podcasts = allPodcasts().sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        guard !podcasts.isEmpty else { return nil }
+        let file = URL.temporaryDirectory.appending(path: "Yapstract podcasts.opml")
+        do {
+            try Data(OPMLExport.text(podcasts.map { ($0.title, $0.feedURL) }).utf8).write(to: file, options: .atomic)
+            return file
+        } catch {
+            print("The export failed: \(error)")
+            return nil
+        }
+    }
+
     func forgetPending(_ url: URL) { pending.removeAll { $0 == url } }
 
     /// Returns false when the podcast is already in the library.

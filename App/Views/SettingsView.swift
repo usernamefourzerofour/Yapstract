@@ -5,6 +5,7 @@ struct SettingsView: View {
     @State private var connection = Connection.shared
     @State private var library = Library.shared
     @State private var size: Int64 = 0
+    @State private var export: URL?
     @State private var confirmsRemoval = false
 
     var body: some View {
@@ -38,8 +39,21 @@ struct SettingsView: View {
                     Text("Summaries and transcripts stay, and you can still play the episodes over the internet. Audio that is waiting for a summary is kept until it is ready. Saved and queued episodes are only removed automatically once you have played them.")
                 }
                 .listRowBackground(Theme.bubble)
+                if let export {
+                    Section {
+                        ShareLink("Export podcasts", item: export)
+                    } header: {
+                        Text("Your podcasts")
+                    } footer: {
+                        Text("An OPML file with the feeds you follow. Other podcast apps can import it, and so can Yapstract.")
+                    }
+                    .listRowBackground(Theme.bubble)
+                }
             }
-            .onAppear { size = AudioFiles.size }
+            .onAppear {
+                size = AudioFiles.size
+                export = library.exportFile()
+            }
             .onChange(of: library.cleanup) { size = AudioFiles.size }
             .page()
             .navigationTitle("Settings")

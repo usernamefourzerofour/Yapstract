@@ -138,6 +138,13 @@ private let sample = """
 }
 
 @Suite struct ShortcutImportTests {
+    @Test func exportCanBeImported() {
+        let urls = ["https://a.com/rss?a=1&b=2", "https://b.com/feed"].map { URL(string: $0)! }
+        let text = OPMLExport.text([("Q&A \"live\" <1>", urls[0]), ("Søndag", urls[1])])
+        #expect(text.contains("Q&amp;A &quot;live&quot; &lt;1&gt;"))
+        #expect(SubscriptionImport(text: text).feedURLs == urls)
+    }
+
     /// The output of the "Apple Podcasts to Pocket Casts" shortcut: store links, else feeds, not escaped.
     @Test func readsOPMLBuiltByAShortcut() {
         let source = SubscriptionImport(text: """

@@ -45,6 +45,31 @@ public struct SubscriptionImport: Equatable, Sendable {
     }
 }
 
+/// Writes subscriptions as OPML, which podcast apps can import.
+public enum OPMLExport {
+    public static func text(_ shows: [(title: String, feedURL: URL)]) -> String {
+        let outlines = shows.map { show in
+            "    <outline type=\"rss\" text=\"\(escape(show.title))\" title=\"\(escape(show.title))\" xmlUrl=\"\(escape(show.feedURL.absoluteString))\"/>"
+        }
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <opml version="2.0">
+          <head><title>Yapstract podcasts</title></head>
+          <body>
+        \(outlines.joined(separator: "\n"))
+          </body>
+        </opml>
+
+        """
+    }
+
+    private static func escape(_ text: String) -> String {
+        [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\"", "&quot;"), ("\n", " ")].reduce(text) {
+            $0.replacingOccurrences(of: $1.0, with: $1.1)
+        }
+    }
+}
+
 private final class OPMLReader: NSObject, XMLParserDelegate {
     var links: [String] = []
 
