@@ -38,7 +38,7 @@ struct PodcastsView: View {
         .listStyle(.plain)
         .page()
         .navigationTitle("Podcasts")
-        .navigationBarTitleDisplayMode(.large)
+        .toolbarTitleDisplayMode(.inlineLarge)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search podcasts")
         .toolbar { Button("Add podcasts", systemImage: "plus") { showsAdd = true } }
         .overlay {
@@ -75,7 +75,12 @@ struct PodcastView: View {
     @Bindable var podcast: Podcast
     @State private var languages: [String] = []
 
-    private var episodes: [Episode] { podcast.episodes.sorted { $0.published > $1.published } }
+    /// One choice for all podcasts. The feed never shows played episodes.
+    @AppStorage("hidesPlayed") private var hidesPlayed = false
+
+    private var episodes: [Episode] {
+        podcast.episodes.filter { !hidesPlayed || !$0.isPlayed }.sorted { $0.published > $1.published }
+    }
 
     var body: some View {
         List {
@@ -100,8 +105,16 @@ struct PodcastView: View {
                     NavigationLink(value: episode) { EpisodeRow(episode: episode) }
                         .episodeActions(episode)
                 }
+                if hidesPlayed, episodes.isEmpty {
+                    Text("You have played every episode.").font(.yap(.body)).foregroundStyle(.secondary)
+                }
             } header: {
-                SectionTitle("Episodes")
+                HStack {
+                    SectionTitle("Episodes")
+                    Spacer()
+                    Button(hidesPlayed ? "Show played" : "Hide played") { withAnimation { hidesPlayed.toggle() } }
+                        .font(.yap(.subheadline, .bold)).textCase(nil)
+                }
             }
             .listRowBackground(Theme.bubble)
         }

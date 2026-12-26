@@ -61,7 +61,7 @@ struct FeedView: View {
         .listStyle(.plain)
         .page(Theme.feed)
         .navigationTitle("Feed")
-        .navigationBarTitleDisplayMode(.large)
+        .toolbarTitleDisplayMode(.inlineLarge)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search episodes")
         .task(id: search) {
             let text = search.trimmingCharacters(in: .whitespaces)
