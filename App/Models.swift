@@ -42,6 +42,8 @@ final class Episode {
     /// File name inside `AudioFiles.folder`; nil when the audio is not on the phone.
     var fileName: String?
     var stageName = Stage.new.rawValue
+    /// Started by the app, not by a tap. Such downloads may have to wait for Wi-Fi.
+    var isAutomaticDownload = true
     var failure: String?
     @Attribute(.externalStorage) var transcriptData: Data?
     var summaryData: Data?
@@ -81,10 +83,11 @@ final class Episode {
         failure = error.localizedDescription
     }
 
-    var statusText: String {
+    @MainActor var statusText: String {
         switch stage {
         case .new: ""
-        case .downloading: "Downloading"
+        case .downloading:
+            isAutomaticDownload && Connection.shared.isExpensive && !Connection.shared.usesCellularData ? "Waiting for Wi-Fi" : "Downloading"
         case .waiting: "Waiting for summary"
         case .transcribing: "Transcribing"
         case .summarizing: "Summarising"

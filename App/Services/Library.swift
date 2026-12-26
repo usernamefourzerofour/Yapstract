@@ -148,8 +148,9 @@ final class Library {
             Processor.shared.start()
         } else {
             episode.stage = .downloading
+            episode.isAutomaticDownload = automatic
             save()
-            Downloader.shared.start(id: episode.id, url: episode.audioURL, wifiOnly: automatic)
+            Downloader.shared.start(id: episode.id, url: episode.audioURL, automatic: automatic)
         }
     }
 

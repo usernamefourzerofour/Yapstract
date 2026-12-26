@@ -18,17 +18,27 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
     @MainActor func resume() async {
         let running = Set(await session.allTasks.compactMap(\.taskDescription))
         for episode in Library.shared.episodes(in: [.downloading]) where !running.contains(episode.id) {
-            start(id: episode.id, url: episode.audioURL, wifiOnly: true)
+            start(id: episode.id, url: episode.audioURL, automatic: episode.isAutomaticDownload)
         }
     }
 
-    func start(id: String, url: URL, wifiOnly: Bool) {
+    /// Automatic downloads use cellular data only if the user allows it, and never Low Data Mode.
+    @MainActor func start(id: String, url: URL, automatic: Bool) {
         var request = URLRequest(url: url)
-        request.allowsExpensiveNetworkAccess = !wifiOnly
-        request.allowsConstrainedNetworkAccess = !wifiOnly
+        request.allowsExpensiveNetworkAccess = !automatic || Connection.shared.usesCellularData
+        request.allowsConstrainedNetworkAccess = !automatic
         let task = session.downloadTask(with: request)
         task.taskDescription = id
         task.resume()
+    }
+
+    /// A task keeps the network rules it was started with, so a changed setting needs new tasks.
+    @MainActor func restartAutomaticDownloads() async {
+        let tasks = await session.allTasks
+        for episode in Library.shared.episodes(in: [.downloading]) where episode.isAutomaticDownload {
+            tasks.filter { $0.taskDescription == episode.id }.forEach { $0.cancel() }
+            start(id: episode.id, url: episode.audioURL, automatic: true)
+        }
     }
 
     func cancel(id: String) {

@@ -38,6 +38,7 @@ struct FeedView: View {
     @Query private var episodes: [Episode]
     @Query private var podcasts: [Podcast]
     @State private var showsAdd = false
+    @State private var showsSettings = false
 
     init() {
         var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed },
@@ -53,6 +54,8 @@ struct FeedView: View {
         }
         .listStyle(.plain)
         .navigationTitle("Feed")
+        .toolbar { Button("Settings", systemImage: "gearshape") { showsSettings = true } }
+        .sheet(isPresented: $showsSettings) { SettingsView() }
         .refreshable { await Library.shared.refresh() }
         .overlay {
             if podcasts.isEmpty {
