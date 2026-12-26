@@ -28,8 +28,14 @@ struct EpisodeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(episode.title).font(.title2.bold())
                 Text(episode.published, format: .dateTime.day().month(.wide).year()).foregroundStyle(.secondary)
-                Button(episode.position > 0 ? "Continue at \(TimeText.clock(episode.position))" : "Play", systemImage: "play.fill") {
+                Button {
                     Player.shared.play(episode)
+                } label: {
+                    // Not a Label: a list tints its icon blue, which is invisible on the blue button.
+                    HStack {
+                        Image(systemName: "play.fill")
+                        Text(episode.position > 0 ? "Continue at \(TimeText.clock(episode.position))" : "Play")
+                    }
                 }
                 .buttonStyle(.borderedProminent)
             }

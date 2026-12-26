@@ -2,7 +2,7 @@
 
 A podcast player for iPhone and Apple Watch that transcribes new episodes on the phone and writes a short English summary with 3–5 key points. No account and no server.
 
-> **Status:** early development. The app has not been built or released yet.
+> **Status:** early development. The app builds and is being tested; it is not on the App Store yet.
 
 ## How it works
 
