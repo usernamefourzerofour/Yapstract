@@ -20,7 +20,12 @@ enum ChapterLoader {
     }
 
     private nonisolated static func read(_ file: URL) async throws -> [Chapter] {
-        let groups = try await AVURLAsset(url: file).loadChapterMetadataGroups(bestMatchingPreferredLanguages: Locale.preferredLanguages)
+        let asset = AVURLAsset(url: file)
+        var groups = try await asset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: Locale.preferredLanguages)
+        // Chapters in MP3 files have no language, and match none.
+        if groups.isEmpty, let locale = try await asset.load(.availableChapterLocales).first {
+            groups = try await asset.loadChapterMetadataGroups(withTitleLocale: locale)
+        }
         var chapters: [Chapter] = []
         for group in groups {
             let titles = AVMetadataItem.metadataItems(from: group.items, filteredByIdentifier: .commonIdentifierTitle)

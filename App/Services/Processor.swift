@@ -37,9 +37,9 @@ final class Processor {
         start()
     }
 
-    private func report(_ value: Double, on episode: Episode, in stage: Episode.Stage) {
+    private func report(_ value: Double, on id: String, in stage: Episode.Stage) {
         // A late report from the previous step must not count for the next one.
-        guard !episode.isDeleted, episode.stage == stage, value.isFinite else { return }
+        guard Library.shared.episode(id: id)?.stage == stage, value.isFinite else { return }
         let percent = (min(max(value, 0), 1) * 100).rounded(.down) / 100
         if percent > progress ?? -1 { progress = percent }
     }
@@ -57,7 +57,7 @@ final class Processor {
                 episode.stage = .transcribing
                 Library.shared.save()
                 let transcript = try await transcriber.transcribe(file, language: episode.podcast?.language ?? "en") { value in
-                    Task { @MainActor in self.report(value, on: episode, in: .transcribing) }
+                    Task { @MainActor in self.report(value, on: id, in: .transcribing) }
                 }
                 guard Library.shared.episode(id: id) != nil else { return true }
                 episode.transcript = transcript
@@ -67,7 +67,7 @@ final class Processor {
             episode.stage = .summarizing
             Library.shared.save()
             let summary = try await summarizer.summarize(transcript, title: episode.title, podcast: episode.podcast?.title ?? "") { value in
-                Task { @MainActor in self.report(value, on: episode, in: .summarizing) }
+                Task { @MainActor in self.report(value, on: id, in: .summarizing) }
             }
             guard Library.shared.episode(id: id) != nil else { return true }
             episode.summary = summary

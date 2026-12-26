@@ -41,6 +41,10 @@ private let sample = """
         #expect(try FeedParser.parse(Data(cut.utf8)).episodes.count == 2)
     }
 
+    @Test func decodesEntities() {
+        #expect(PlainText.from(html: "It&#8217;s &#x1F600; &ldquo;A&amp;B&rdquo; &#39;x&#039; &amp;#39;") == "It’s 😀 “A&B” 'x' &#39;")
+    }
+
     @Test func durations() {
         #expect(FeedParser.duration("3723") == 3723)
         #expect(FeedParser.duration("62:03") == 3723)

@@ -110,6 +110,7 @@ final class Library {
         for parsed in feed.episodes {
             guard let audio = parsed.audioURL else { continue }
             if let old = known[parsed.guid] {
+                if !parsed.notes.isEmpty, old.notes != parsed.notes { old.notes = parsed.notes }
                 addChapters(of: parsed, to: old)
                 continue
             }
@@ -125,7 +126,7 @@ final class Library {
         return new
     }
 
-    /// Podcasts often add the chapters some time after the episode.
+    /// Podcasts often add the chapters, and correct the notes, some time after the episode.
     private func addChapters(of parsed: ParsedEpisode, to episode: Episode) {
         if let url = parsed.chaptersURL, episode.chaptersURL != url { episode.chaptersURL = url }
         if !parsed.chapters.isEmpty, episode.chaptersData == nil { episode.storedChapters = parsed.chapters }
