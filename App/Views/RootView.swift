@@ -185,8 +185,8 @@ struct FeedRow: View {
         let date = Text(episode.published, format: .dateTime.day().month())
         guard let duration = episode.duration else { return date }
         let length = Text(Duration.seconds(duration), format: .units(allowed: [.hours, .minutes], width: .narrow))
-        guard let summary = episode.summary else { return Text("\(date), \(length) of talk") }
-        return Text("\(date), \(length) of talk, \(Text("\(summary.readingMinutes) min read").fontWeight(.heavy))")
+        guard let summary = episode.summary else { return Text("\(date), \(length) of yap") }
+        return Text("\(date), \(length) of yap, \(Text("\(summary.readingMinutes) min read").fontWeight(.heavy))")
     }
 }
 
