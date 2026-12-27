@@ -175,6 +175,30 @@ private let sample = """
     }
 }
 
+@Suite struct WorkPlanTests {
+    private func hear(_ id: String, automatic: Bool = true) -> WorkPlan.Job { .init(id: id, step: .transcribe, isAutomatic: automatic) }
+    private func sum(_ id: String, automatic: Bool = true) -> WorkPlan.Job { .init(id: id, step: .summarize, isAutomatic: automatic) }
+
+    @Test func fillsTheLimits() {
+        let waiting = [hear("a"), hear("b"), hear("c"), sum("d"), sum("e")]
+        #expect(WorkPlan.next(waiting: waiting, running: [], limits: .several).start == [sum("d"), hear("a"), hear("b")])
+        #expect(WorkPlan.next(waiting: waiting, running: [], limits: .one).start == [sum("d")])
+        #expect(WorkPlan.next(waiting: waiting, running: [hear("x"), hear("y")], limits: .several).start == [sum("d")])
+        #expect(WorkPlan.next(waiting: [hear("a")], running: [hear("x"), hear("y")], limits: .several).start.isEmpty)
+        // The charger was taken out.
+        #expect(WorkPlan.next(waiting: waiting, running: [hear("x"), hear("y")], limits: .one).start.isEmpty)
+    }
+
+    @Test func automaticWorkGivesWayToTheUsers() {
+        let own = hear("own", automatic: false)
+        #expect(WorkPlan.next(waiting: [sum("d"), own], running: [], limits: .one).start == [own])
+        #expect(WorkPlan.next(waiting: [own], running: [sum("d")], limits: .one).stop == sum("d"))
+        #expect(WorkPlan.next(waiting: [own], running: [hear("x"), hear("y"), sum("z")], limits: .several).stop == hear("y"))
+        #expect(WorkPlan.next(waiting: [own], running: [hear("x", automatic: false)], limits: .one).stop == nil)
+        #expect(WorkPlan.next(waiting: [hear("a")], running: [hear("x")], limits: .one).stop == nil)
+    }
+}
+
 @Suite struct PlainSummaryTests {
     @Test func readsOverviewAndPoints() {
         let result = PlainSummary.parse("Two hosts talk.\nThey disagree.\n\n1: First point.\n- [2] Second point.\n**Section 3:** Third")

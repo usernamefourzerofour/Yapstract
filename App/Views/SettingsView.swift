@@ -36,7 +36,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Summaries")
                 } footer: {
-                    Text("Transcribing and summarising happen on this iPhone and use battery. They always pause in Low Power Mode. An episode you start yourself runs right away.")
+                    Text("Transcribing and summarising happen on this iPhone and use battery. They always pause in Low Power Mode. While charging, up to three episodes are worked on at once. An episode you start yourself runs right away.")
                 }
                 .listRowBackground(Theme.bubble)
                 Section {

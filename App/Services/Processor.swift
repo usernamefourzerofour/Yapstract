@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import YapstractCore
 
-/// Turns downloaded episodes into transcripts and summaries, one at a time.
+/// Turns downloaded episodes into transcripts and summaries: several at a time while the phone charges, else one.
 /// Runs while the app is open, and in the background when iOS allows it (usually while charging).
 @MainActor @Observable
 final class Processor {
@@ -14,54 +14,88 @@ final class Processor {
 
     private let transcriber: any Transcriber = AppleTranscriber()
     let summarizer = Summarizer()
-    private var work: Task<Void, Never>?
-    /// How far the current step of the current episode is, from 0 to 1. Nil until something is known.
-    private(set) var progress: Double?
-
-    /// The episode being worked on.
-    private var current: Episode?
-    private var startsAgain = false
-    private var isContinued = false
-    private var isPaused = false
-
-    /// The episodes the user has started come first. The others wait when the phone has to save power.
-    private var next: Episode? {
-        let waiting = Library.shared.episodes(in: [.waiting])
-        return waiting.first { !$0.isAutomaticDownload } ?? (Power.shared.allowsAutomaticWork ? waiting.first : nil)
+    private struct Running {
+        var job: WorkPlan.Job
+        var task: Task<Void, Never>
+        var isStopping = false
     }
 
+    private enum Outcome { case done, stopped, crowded }
+
+    /// The work in progress, by the episode's id.
+    private var running: [String: Running] = [:]
+    /// How far the current step of each episode is, from 0 to 1. Missing until something is known.
+    private var progress: [String: Double] = [:]
+    /// Look for more work when the jobs that are being stopped have ended.
+    private var startsAgain = false
+    private var isStopped = false
+    private var isContinued = false
+    private var isPaused = false
+    /// iOS did not allow several transcriptions at once, so this run of the app does one at a time.
+    private var isCrowded = false
+
+    func progress(of id: String) -> Double? { progress[id] }
+
+    private var limits: WorkPlan.Limits {
+        guard Power.shared.isCharging, !Power.shared.isLow, !Power.shared.isHot else { return .one }
+        return isCrowded ? .init(transcribing: 1, total: 2) : .several
+    }
+
+    /// Starts as much of the waiting work as fits. Automatic work waits when the phone has to save power.
     func start() {
         guard !isPaused else { return }
-        if work != nil {
+        isStopped = false
+        let waiting = Library.shared.episodes(in: [.waiting])
+            .filter { running[$0.id] == nil && (!$0.isAutomaticDownload || Power.shared.allowsAutomaticWork) }
+            .map { WorkPlan.Job(id: $0.id, step: $0.transcriptData == nil ? .transcribe : .summarize, isAutomatic: $0.isAutomaticDownload) }
+        let plan = WorkPlan.next(waiting: waiting, running: running.values.map(\.job), limits: limits)
+        for job in plan.start { run(job) }
+        if running.values.contains(where: \.isStopping) {
+            startsAgain = true
+        } else if let job = plan.stop {
             // Finished work is saved, so an automatic episode can give way to one the user has started.
-            if current?.isAutomaticDownload == true, next?.isAutomaticDownload == false { stop(andStartAgain: true) }
-            return
+            stop(job.id)
+            startsAgain = true
         }
-        work = Task {
-            while !Task.isCancelled, let episode = next {
-                current = episode
-                guard await process(episode) else { break }
-            }
-            current = nil
-            work = nil
-            scheduleBackgroundWork()
-            if startsAgain {
+    }
+
+    private func run(_ job: WorkPlan.Job) {
+        let task = Task {
+            let outcome = if let episode = Library.shared.episode(id: job.id) { await process(episode, job.step) } else { Outcome.done }
+            running[job.id] = nil
+            progress[job.id] = nil
+            if outcome == .crowded { isCrowded = true }
+            if outcome != .stopped || startsAgain, !isStopped {
                 startsAgain = false
                 start()
             }
+            if running.isEmpty { scheduleBackgroundWork() }
         }
+        running[job.id] = Running(job: job, task: task)
     }
 
-    private func stop(andStartAgain startsAgain: Bool) {
-        self.startsAgain = startsAgain
-        work?.cancel()
+    private func stop(_ id: String) {
+        running[id]?.isStopping = true
+        running[id]?.task.cancel()
+    }
+
+    /// Everything stops until the next call to `start`.
+    private func stopAll() {
+        isStopped = true
+        startsAgain = false
+        for id in running.keys { stop(id) }
+    }
+
+    /// Returns when nothing runs any more.
+    private func finish() async {
+        while let next = running.values.first { await next.task.value }
     }
 
     /// Stops the work, which is saved, and keeps it stopped until `resume`.
     func pause() async {
         isPaused = true
-        stop(andStartAgain: false)
-        await work?.value
+        stopAll()
+        await finish()
     }
 
     func resume() {
@@ -70,13 +104,10 @@ final class Processor {
     }
 
     func powerChanged() {
-        if !Power.shared.allowsAutomaticWork, current?.isAutomaticDownload == true {
-            stop(andStartAgain: false)
-        } else if work != nil {
-            startsAgain = true
-        } else {
-            start()
+        if !Power.shared.allowsAutomaticWork {
+            for (id, item) in running where item.job.isAutomatic { stop(id) }
         }
+        start()
     }
 
     /// Episodes that were being worked on when the app was closed go back in the queue.
@@ -103,19 +134,18 @@ final class Processor {
         // A late report from the previous step must not count for the next one.
         guard Library.shared.episode(id: id)?.stage == stage, value.isFinite else { return }
         let percent = (min(max(value, 0), 1) * 100).rounded(.down) / 100
-        if percent > progress ?? -1 { progress = percent }
+        if percent > progress[id] ?? -1 { progress[id] = percent }
     }
 
-    /// Returns false when the queue should stop for now and be continued later.
-    private func process(_ episode: Episode) async -> Bool {
+    /// Does one step. After the transcription the episode waits again, for its summary.
+    private func process(_ episode: Episode, _ step: WorkPlan.Step) async -> Outcome {
         let id = episode.id
         do {
-            if episode.transcript == nil {
+            if step == .transcribe {
                 guard let file = episode.localFile else {
                     Library.shared.download(episode, automatic: episode.isAutomaticDownload)
-                    return true
+                    return .done
                 }
-                progress = nil
                 episode.stage = .transcribing
                 Library.shared.save()
                 let language = episode.podcast?.language ?? "en"
@@ -127,21 +157,30 @@ final class Processor {
                     }, progress: { value in
                         Task { @MainActor in self.report(value, on: id, in: .transcribing) }
                     })
+                } catch where !Task.isCancelled && !(error is TranscriptionError) && running.values.contains(where: { $0.job.id != id && $0.job.step == .transcribe }) {
+                    // Probably too many at once. Alone, a real problem shows itself.
+                    print("Transcribing several at once failed: \(error)")
+                    guard Library.shared.episode(id: id) != nil else { return .done }
+                    episode.stage = .waiting
+                    Library.shared.save()
+                    return .crowded
                 } catch where done.end > 0 && !Task.isCancelled {
                     // Going on from the saved part did not work, so hear the episode from the start.
                     print("Resuming the transcription failed: \(error)")
-                    guard Library.shared.episode(id: id) != nil else { return true }
+                    guard Library.shared.episode(id: id) != nil else { return .done }
                     episode.partialTranscriptData = nil
                     episode.stage = .waiting
                     Library.shared.save()
-                    return true
+                    return .done
                 }
-                guard Library.shared.episode(id: id) != nil else { return true }
+                guard Library.shared.episode(id: id) != nil else { return .done }
                 episode.transcript = transcript
                 episode.partialTranscriptData = nil
+                episode.stage = .waiting
+                Library.shared.save()
+                return .done
             }
-            guard let transcript = episode.transcript else { return true }
-            progress = nil
+            guard let transcript = episode.transcript else { return .done }
             episode.stage = .summarizing
             Library.shared.save()
             let summary = try await summarizer.summarize(transcript, title: episode.title, podcast: episode.podcast?.title ?? "",
@@ -151,26 +190,26 @@ final class Processor {
             }, progress: { value in
                 Task { @MainActor in self.report(value, on: id, in: .summarizing) }
             })
-            guard Library.shared.episode(id: id) != nil else { return true }
+            guard Library.shared.episode(id: id) != nil else { return .done }
             episode.summary = summary
             episode.partialNotesData = nil
             episode.stage = .done
             Library.shared.save()
             Library.shared.cleanUp()
-            return true
+            return .done
         } catch {
             // The podcast may have been removed meanwhile.
-            guard Library.shared.episode(id: id) != nil else { return true }
+            guard Library.shared.episode(id: id) != nil else { return .done }
             if Task.isCancelled || error is CancellationError || ModelError(error) == .temporary {
                 episode.stage = .waiting
                 Library.shared.save()
-                return false
+                return .stopped
             }
             // Another try has to ask the model about every part again.
             if case SummaryError.refused = error { episode.partialNotesData = nil }
             episode.fail(error)
             Library.shared.save()
-            return true
+            return .done
         }
     }
 
@@ -213,7 +252,7 @@ final class Processor {
                 task.progress.totalUnitCount = Int64(ids.count * 1000)
                 task.progress.completedUnitCount = Int64((Double(ids.count) - left) * 1000)
                 // Only for a new episode: iOS may open the Dynamic Island each time the text is set. The ring shows the progress.
-                if let shown = current ?? episodes.first, shown.id != shownID {
+                if !episodes.contains(where: { $0.id == shownID }), let shown = episodes.first(where: { running[$0.id] != nil }) ?? episodes.first {
                     shownID = shown.id
                     task.updateTitle(Self.continueTitle, subtitle: shown.title)
                 }
@@ -225,7 +264,7 @@ final class Processor {
         task.expirationHandler = {
             Task { @MainActor in
                 job.cancel()
-                self.work?.cancel()
+                self.stopAll()
             }
         }
     }
@@ -234,8 +273,8 @@ final class Processor {
     private func share(of episode: Episode) -> Double {
         switch episode.stage {
         case .downloading: 0.1 * (Downloader.shared.progress[episode.id] ?? 0)
-        case .transcribing: 0.1 + 0.7 * (progress ?? 0)
-        case .summarizing: 0.8 + 0.2 * (progress ?? 0)
+        case .transcribing: 0.1 + 0.7 * (progress[episode.id] ?? 0)
+        case .summarizing: 0.8 + 0.2 * (progress[episode.id] ?? 0)
         default: episode.transcriptData == nil ? 0.1 : 0.8
         }
     }
@@ -249,7 +288,7 @@ final class Processor {
             MainActor.assumeIsolated {
                 self.run(task) {
                     self.start()
-                    await self.work?.value
+                    await self.finish()
                 }
             }
         }
@@ -268,7 +307,7 @@ final class Processor {
         task.expirationHandler = {
             Task { @MainActor in
                 job.cancel()
-                self.work?.cancel()
+                self.stopAll()
             }
         }
     }

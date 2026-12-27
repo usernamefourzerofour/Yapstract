@@ -9,6 +9,7 @@ final class Power {
 
     private(set) var isCharging = false
     private(set) var isLow = false
+    private(set) var isHot = false
     var onlyWhenCharging = UserDefaults.standard.bool(forKey: "onlyWhenCharging") {
         didSet {
             UserDefaults.standard.set(onlyWhenCharging, forKey: "onlyWhenCharging")
@@ -22,7 +23,7 @@ final class Power {
     private init() {
         UIDevice.current.isBatteryMonitoringEnabled = true
         read()
-        for name in [UIDevice.batteryStateDidChangeNotification, .NSProcessInfoPowerStateDidChange] {
+        for name in [UIDevice.batteryStateDidChangeNotification, .NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated {
                     Power.shared.read()
@@ -35,5 +36,6 @@ final class Power {
     private func read() {
         isCharging = [.charging, .full].contains(UIDevice.current.batteryState)
         isLow = ProcessInfo.processInfo.isLowPowerModeEnabled
+        isHot = [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)
     }
 }

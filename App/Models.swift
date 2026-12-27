@@ -125,7 +125,7 @@ final class Episode {
 
     /// Known only while the episode is being transcribed or summarised.
     @MainActor var progress: Double? {
-        stage == .transcribing || stage == .summarizing ? Processor.shared.progress : nil
+        stage == .transcribing || stage == .summarizing ? Processor.shared.progress(of: id) : nil
     }
 
     /// Waits for the charger, or for Low Power Mode to end.
