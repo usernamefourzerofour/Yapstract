@@ -1,6 +1,6 @@
 # Yapstract
 
-A podcast player for iPhone and Apple Watch that transcribes new episodes on the phone and writes a short summary with 3–5 key points, in the podcast's own language. No account and no server. Your subscriptions, what you have played and your settings are backed up to your own iCloud, unless you turn that off.
+A podcast player for iPhone and Apple Watch that transcribes new episodes on the phone and writes a summary with 3–5 key points, longer for longer episodes, in the podcast's own language. No account and no server. Your subscriptions, what you have played and your settings are backed up to your own iCloud, unless you turn that off.
 
 > **Status:** early development. The app builds and is being tested; it is not on the App Store yet.
 

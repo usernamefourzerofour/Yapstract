@@ -216,6 +216,38 @@ private let sample = """
     }
 }
 
+@Suite struct SummaryLengthTests {
+    @Test func followsTheLengthOfTheEpisode() {
+        #expect([0, 300, 1_800, 3_600, 7_200, 90_000].map { SummaryLength.paragraphs(for: $0) } == [1, 1, 2, 4, 8, 16])
+    }
+
+    @Test func sharesOutAllNotesInOrder() {
+        let sections = (0..<10).map { TranscriptSegment(start: Double($0), text: "\($0)") }
+        let groups = SummaryLength.groups(of: sections, paragraphs: 4)
+        #expect(groups.map(\.count) == [2, 3, 2, 3] && groups.flatMap { $0 } == sections)
+        #expect(SummaryLength.groups(of: Array(sections.prefix(2)), paragraphs: 4).count == 2)
+    }
+
+    @Test func paragraphIsOnlyTheText() {
+        #expect(PlainSummary.paragraph("Here is the paragraph:\n\nTwo **hosts** talk.\nThey agree.") == "Two hosts talk. They agree.")
+        #expect(PlainSummary.paragraph("## Summary\nOnly this: one line") == "Only this: one line")
+        #expect(PlainSummary.paragraph("\n") == nil)
+    }
+
+    @Test func notesFromAnOlderVersionAreReadable() throws {
+        let old = #"{"chunkSize":6000,"language":"da","chunksRead":1,"sections":[],"isPartial":false}"#
+        #expect(try JSONDecoder().decode(PartialNotes.self, from: Data(old.utf8)).paragraphs == nil)
+    }
+
+    @Test func theWatchLosesLongTextsBeforeEpisodes() throws {
+        let items = (0..<25).map {
+            WatchState.Item(id: "\($0)", title: "T", podcast: "P", status: "", overview: "O", keyPoints: [], details: String(repeating: "a", count: 4_000))
+        }
+        let read = try JSONDecoder().decode(WatchState.self, from: WatchState(items: items).encoded())
+        #expect(read.items.count == 25 && read.items[0].details != nil && read.items[24].details == nil)
+    }
+}
+
 @Suite struct PlainSummaryTests {
     @Test func readsOverviewAndPoints() {
         let result = PlainSummary.parse("Two hosts talk.\nThey disagree.\n\n1: First point.\n- [2] Second point.\n**Section 3:** Third")

@@ -10,7 +10,7 @@ struct SectionNotes {
 
 @Generable
 struct SummaryDraft {
-    @Guide(description: "What the episode is about and what it concludes, in 2 to 3 sentences")
+    @Guide(description: "What the episode is about, in 1 or 2 short sentences and at most 25 words")
     var overview: String
     @Guide(description: "The main points of the whole episode, in the order they come", .count(3...5))
     var keyPoints: [Point]
@@ -62,16 +62,28 @@ struct Summarizer {
         var read = done.flatMap { $0.chunkSize == maxCharacters && $0.language == language ? $0 : nil }
             ?? PartialNotes(chunkSize: maxCharacters, language: language)
         let chunks = transcript.chunks(maxCharacters: maxCharacters)
+        let length = min(SummaryLength.paragraphs(for: (transcript.segments.last?.start ?? 0) - (transcript.segments.first?.start ?? 0)), chunks.count)
+        // Reading the parts, writing the paragraphs, and one last step for the short text and the key points.
+        let steps = Double(chunks.count + length + 1)
         for (index, chunk) in chunks.enumerated().dropFirst(read.chunksRead) {
-            // One extra step for writing the summary from the notes.
-            let notes = try await self.notes(on: chunk.text, in: language, isOpening: index == 0) { progress((Double(index) + $0) / Double(chunks.count + 1)) }
+            let notes = try await self.notes(on: chunk.text, in: language, isOpening: index == 0) { progress((Double(index) + $0) / steps) }
             read.add(notes.text, start: chunk.start, isPartial: notes.isPartial)
             await save(read)
         }
-        progress(Double(chunks.count) / Double(chunks.count + 1))
         var sections = read.sections
         var isPartial = read.isPartial
         guard !sections.isEmpty else { throw SummaryError.refused }
+
+        let groups = SummaryLength.groups(of: sections, paragraphs: length)
+        for index in groups.indices.dropFirst(read.paragraphs?.count ?? 0) {
+            progress(Double(chunks.count + index) / steps)
+            let paragraph = try await self.paragraph(index + 1, of: groups.count, from: groups[index].map(\.text).joined(separator: "\n"),
+                                                     title: title, podcast: podcast, language: language)
+            read.paragraphs = (read.paragraphs ?? []) + [paragraph]
+            await save(read)
+        }
+        let details = read.paragraphs?.joined(separator: "\n\n")
+        progress(Double(chunks.count + length) / steps)
 
         // Very long episodes: take notes on the notes until they fit in one prompt.
         while sections.count > 1, sections.map(\.text.count).reduce(0, +) > maxCharacters {
@@ -94,26 +106,42 @@ struct Summarizer {
         let prompt = "Podcast: \(podcast)\nEpisode: \(title)\n\n\(numbered)"
         let start = { (number: Int) in sections.indices.contains(number - 1) ? sections[number - 1].start : nil }
         do {
-            let draft = try await answer(to: prompt, instructions: instructions, as: SummaryDraft.self, usualLength: 1_000) {
-                progress((Double(chunks.count) + $0) / Double(chunks.count + 1))
+            let draft = try await answer(to: prompt, instructions: instructions, as: SummaryDraft.self, usualLength: 800) {
+                progress((Double(chunks.count + length) + $0) / steps)
             }
-            return EpisodeSummary(overview: draft.overview, keyPoints: draft.keyPoints.map { KeyPoint(text: $0.text, start: start($0.section)) },
+            return EpisodeSummary(overview: draft.overview, details: details, keyPoints: draft.keyPoints.map { KeyPoint(text: $0.text, start: start($0.section)) },
                                   isPartial: isPartial, language: language)
                 .timed(by: transcript, partStarts: sections.map(\.start))
         } catch where ModelError(error) == .refused {
             let format = """
 
 
-                First write what the episode is about and what it concludes, in 2 to 3 sentences. Then write the 3 to 5 \
+                First write what the episode is about, in 1 or 2 short sentences and at most 25 words. Then write the 3 to 5 \
                 main points, each on its own line that starts with the number of its section and a colon.
                 """
             guard let text = try await plainText(prompt, instructions: instructions + format) else { throw SummaryError.refused }
             let draft = PlainSummary.parse(text)
             guard !draft.overview.isEmpty else { throw SummaryError.refused }
-            return EpisodeSummary(overview: draft.overview, keyPoints: draft.points.prefix(5).map { KeyPoint(text: $0.text, start: start($0.section)) },
+            return EpisodeSummary(overview: draft.overview, details: details, keyPoints: draft.points.prefix(5).map { KeyPoint(text: $0.text, start: start($0.section)) },
                                   isPartial: isPartial, language: language)
                 .timed(by: transcript, partStarts: sections.map(\.start))
         }
+    }
+
+    /// One paragraph of the long text. In plain text, because the model refuses less there; the notes themselves are
+    /// used when it still does.
+    private func paragraph(_ number: Int, of count: Int, from notes: String, title: String, podcast: String, language: String) async throws -> String {
+        try Task.checkCancellation()
+        let place = count == 1 ? "" : " It is paragraph \(number) of \(count) in a longer text"
+            + (number == 1 ? "." : ", so do not introduce the podcast or the episode again.")
+        let instructions = """
+            You write one paragraph of a summary of a podcast episode, from notes. \(rule(for: language)) \
+            Write about \(SummaryLength.wordsPerParagraph) words, fewer when the notes say little.\(place) \
+            Use only what the notes say. Leave out advertisements and sponsors. Write only the paragraph: \
+            no heading, no list and no closing remark.
+            """
+        let text = try await plainText("Podcast: \(podcast)\nEpisode: \(title)\n\nNotes:\n\(notes)", instructions: instructions)
+        return text.flatMap(PlainSummary.paragraph) ?? notes.replacingOccurrences(of: "\n", with: " ")
     }
 
     /// Follows the answer while it is written, and reports how much of the usual length is there, from 0 to 1.

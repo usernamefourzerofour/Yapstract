@@ -66,7 +66,10 @@ public struct KeyPoint: Codable, Equatable, Hashable, Sendable {
 }
 
 public struct EpisodeSummary: Codable, Equatable, Sendable {
+    /// The very short text, for the lists of episodes.
     public var overview: String
+    /// The long text, for the episode's own page. Nil in summaries from before build 16.
+    public var details: String?
     public var keyPoints: [KeyPoint]
     /// True when the language model refused parts of the transcript.
     public var isPartial: Bool
@@ -75,12 +78,13 @@ public struct EpisodeSummary: Codable, Equatable, Sendable {
 
     /// At 220 words a minute, and never less than one.
     public var readingMinutes: Int {
-        let words = ([overview] + keyPoints.map(\.text)).joined(separator: " ").split(whereSeparator: \.isWhitespace).count
+        let words = ([details ?? overview] + keyPoints.map(\.text)).joined(separator: " ").split(whereSeparator: \.isWhitespace).count
         return max(1, Int((Double(words) / 220).rounded(.up)))
     }
 
-    public init(overview: String, keyPoints: [KeyPoint], isPartial: Bool, language: String? = nil) {
+    public init(overview: String, details: String? = nil, keyPoints: [KeyPoint], isPartial: Bool, language: String? = nil) {
         self.overview = overview
+        self.details = details
         self.keyPoints = keyPoints
         self.isPartial = isPartial
         self.language = language
@@ -106,6 +110,15 @@ public enum PlainSummary {
             }
         }
         return (overview.joined(separator: " "), points)
+    }
+
+    /// One paragraph without headings, emphasis or a line that only announces it. Nil when nothing is left.
+    public static func paragraph(_ text: String) -> String? {
+        var lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        lines.removeAll { $0.isEmpty || $0.hasPrefix("#") }
+        if lines.count > 1, lines[0].hasSuffix(":") || lines[0].hasSuffix(":**") { lines.removeFirst() }
+        let result = lines.joined(separator: " ").replacingOccurrences(of: "**", with: "")
+        return result.isEmpty ? nil : result
     }
 
     /// In plain text the model says no in words instead of with an error.

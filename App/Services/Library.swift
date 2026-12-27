@@ -264,7 +264,7 @@ final class Library {
         let summarized = FetchDescriptor<Episode>(predicate: #Predicate { $0.summaryData != nil })
         found += ((try? context.fetch(summarized)) ?? []).filter { episode in
             guard let summary = episode.summary else { return false }
-            return ([summary.overview] + summary.keyPoints.map(\.text)).contains { $0.localizedStandardContains(text) }
+            return ([summary.overview, summary.details ?? ""] + summary.keyPoints.map(\.text)).contains { $0.localizedStandardContains(text) }
         }
         var seen = Set<String>()
         return Array(found.filter { seen.insert($0.id).inserted }.sorted { $0.published > $1.published }.prefix(200))

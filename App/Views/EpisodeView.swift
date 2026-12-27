@@ -76,7 +76,7 @@ struct EpisodeView: View {
     @ViewBuilder private var summary: some View {
         Section {
             if let summary = episode.summary {
-                Text(summary.overview).font(.yap(.body)).textSelection(.enabled)
+                Text(summary.details ?? summary.overview).font(.yap(.body)).textSelection(.enabled)
                 if summary.isPartial {
                     Text("Some parts of the episode could not be summarised.").font(.yap(.footnote)).foregroundStyle(.secondary)
                 }

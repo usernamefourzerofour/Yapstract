@@ -29,6 +29,8 @@ public struct PartialNotes: Codable, Equatable, Sendable {
     public var sections: [TranscriptSegment] = []
     /// True when the language model refused a chunk.
     public var isPartial = false
+    /// The paragraphs of the long text written so far. Optional, so notes saved by an older version can still be read.
+    public var paragraphs: [String]?
 
     public init(chunkSize: Int, language: String) {
         self.chunkSize = chunkSize

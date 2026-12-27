@@ -70,7 +70,7 @@ struct EpisodeView: View {
 
     @ViewBuilder private var summary: some View {
         if let overview = item.overview {
-            Text(overview).font(.yap(.body))
+            Text(item.details ?? overview).font(.yap(.body))
             ForEach(item.keyPoints, id: \.self) { point in
                 if let start = point.start {
                     Button {
