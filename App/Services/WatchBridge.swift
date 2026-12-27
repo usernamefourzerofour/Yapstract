@@ -47,7 +47,8 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         let saved = items((try? Library.shared.context.fetch(savedDescriptor)) ?? [])
         let state = WatchState(items: episodes.map(Self.item), nowPlaying: Player.shared.episode.map(Self.item),
                                isPlaying: Player.shared.isPlaying, rate: Player.shared.rate,
-                               queue: queue, saved: saved)
+                               queue: queue, saved: saved,
+                               savedCount: try? Library.shared.context.fetchCount(FetchDescriptor<Episode>(predicate: #Predicate { $0.isSaved })))
         do {
             try session.updateApplicationContext(["state": state.encoded()])
         } catch {

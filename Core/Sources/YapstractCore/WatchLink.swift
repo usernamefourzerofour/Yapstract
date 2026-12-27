@@ -47,15 +47,18 @@ public struct WatchState: Codable, Equatable, Sendable {
     public var queue: [Item]?
     /// The episodes saved for later.
     public var saved: [Item]?
+    /// How many are saved on the iPhone, as `saved` only has the newest.
+    public var savedCount: Int?
 
     public init(items: [Item] = [], nowPlaying: Item? = nil, isPlaying: Bool = false, rate: Float? = nil,
-                queue: [Item]? = nil, saved: [Item]? = nil) {
+                queue: [Item]? = nil, saved: [Item]? = nil, savedCount: Int? = nil) {
         self.items = items
         self.nowPlaying = nowPlaying
         self.isPlaying = isPlaying
         self.rate = rate
         self.queue = queue
         self.saved = saved
+        self.savedCount = savedCount
     }
 
     /// The episode as it was last sent, with its summary if any of the lists has it.
@@ -84,6 +87,7 @@ public struct WatchState: Codable, Equatable, Sendable {
         default: return
         }
         self.queue = queue
+        savedCount = savedCount.map { $0 + saved.count - (self.saved?.count ?? 0) }
         self.saved = saved
     }
 

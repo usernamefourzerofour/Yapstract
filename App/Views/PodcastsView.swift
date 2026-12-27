@@ -79,8 +79,7 @@ struct FavoriteButton: View {
     var body: some View {
         Button(podcast.isFavorite ? "Remove from favourites" : "Add to favourites",
                systemImage: podcast.isFavorite ? "star.fill" : "star") {
-            podcast.isFavorite.toggle()
-            Library.shared.save()
+            Library.shared.setFavourite(!podcast.isFavorite, podcast)
         }
         .labelStyle(.iconOnly)
     }

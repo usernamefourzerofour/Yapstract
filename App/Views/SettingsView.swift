@@ -42,6 +42,14 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Theme.bubble)
                 Section {
+                    Toggle("Save new episodes of favourites", isOn: $library.savesFavourites)
+                } header: {
+                    Text("Saved")
+                } footer: {
+                    Text("Favourites are the podcasts with a star. Their new episodes go on the Saved list, and leave it when you have played them.")
+                }
+                .listRowBackground(Theme.bubble)
+                Section {
                     Picker("Use", selection: $library.timestamps) {
                         ForEach(Library.Timestamps.allCases, id: \.self) { Text($0.title).tag($0) }
                     }

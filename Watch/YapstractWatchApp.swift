@@ -51,7 +51,7 @@ struct FeedView: View {
         List {
             HStack(spacing: 8) {
                 pageButton("Up next", "text.line.first.and.arrowtriangle.forward", phone.state.queue?.count ?? 0, .queue)
-                pageButton("Saved", "bookmark.fill", phone.state.saved?.count ?? 0, .saved)
+                pageButton("Saved", "bookmark.fill", phone.state.savedCount ?? phone.state.saved?.count ?? 0, .saved)
                 pageButton("On this watch", "arrow.down.circle.fill", downloads.downloads.count, .downloads)
             }
             .listRowInsets(EdgeInsets())

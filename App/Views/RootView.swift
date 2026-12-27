@@ -2,6 +2,8 @@ import SwiftData
 import SwiftUI
 
 struct RootView: View {
+    @Query(filter: #Predicate<Episode> { $0.isSaved }) private var saved: [Episode]
+
     var body: some View {
         TabView {
             Tab("Feed", systemImage: "list.bullet") {
@@ -10,6 +12,7 @@ struct RootView: View {
             Tab("Saved", systemImage: "bookmark") {
                 NavigationStack { SavedView().episodeDestinations() }
             }
+            .badge(saved.count)
             Tab("Podcasts", systemImage: "square.stack") {
                 NavigationStack { PodcastsView().episodeDestinations() }
             }

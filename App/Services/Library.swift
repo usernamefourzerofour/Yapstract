@@ -163,11 +163,15 @@ final class Library {
         isRefreshing = true
         defer { isRefreshing = false }
         await addPending(pending)
+        saveFirstOfFavourites()
         for podcast in allPodcasts() {
             guard !Task.isCancelled else { break }
             guard let feed = try? await Self.fetch(podcast.feedURL), !podcast.isDeleted, podcast.modelContext != nil else { continue }
             podcast.artworkURL = feed.artworkURL ?? podcast.artworkURL
+            let latest = podcast.episodes.map(\.published).max() ?? .distantPast
             let new = merge(feed, into: podcast).sorted { $0.published > $1.published }
+            // Older ones can turn up as well, when a podcast changes its feed.
+            if podcast.isFavorite, savesFavourites { new.filter { $0.published > latest }.forEach { $0.isSaved = true } }
             new.prefix(automaticDownloads).forEach { download($0, automatic: true) }
         }
         save()
@@ -215,6 +219,34 @@ final class Library {
     private func addChapters(of parsed: ParsedEpisode, to episode: Episode) {
         if let url = parsed.chaptersURL, episode.chaptersURL != url { episode.chaptersURL = url }
         if !parsed.chapters.isEmpty, episode.chaptersData == nil { episode.storedChapters = parsed.chapters }
+    }
+
+    // MARK: Favourites
+
+    /// Whether new episodes of favourites go on the list of saved episodes.
+    var savesFavourites = UserDefaults.standard.object(forKey: "savesFavourites") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(savesFavourites, forKey: "savesFavourites") }
+    }
+
+    /// A new favourite starts with its latest episode. Those already saved stay when it is no longer one.
+    func setFavourite(_ isFavourite: Bool, _ podcast: Podcast) {
+        podcast.isFavorite = isFavourite
+        if isFavourite, savesFavourites { saveLatest(of: podcast) }
+        save()
+    }
+
+    private func saveLatest(of podcast: Podcast) {
+        guard let latest = podcast.episodes.max(by: { $0.published < $1.published }), !latest.isPlayed, !latest.isHidden else { return }
+        latest.isSaved = true
+    }
+
+    /// Once: podcasts that were favourites before build 18.
+    private func saveFirstOfFavourites() {
+        let key = "hasSavedFavourites"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        if savesFavourites { allPodcasts().filter(\.isFavorite).forEach(saveLatest) }
+        save()
     }
 
     // MARK: Episodes

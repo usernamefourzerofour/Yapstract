@@ -383,6 +383,16 @@ private let sample = """
         #expect(state.items.first?.audioURL == nil && state.rate == nil)
     }
 
+    @Test func countOfSavedFollowsChangesOnTheWatch() {
+        let item = { (id: String) in WatchState.Item(id: id, title: id, podcast: "P", status: "", overview: nil, keyPoints: []) }
+        var state = WatchState(items: [item("a")], saved: [item("b")], savedCount: 30)
+        state.apply(.save(id: "a"))
+        state.apply(.save(id: "a"))
+        #expect(state.savedCount == 31)
+        state.apply(.unsave(id: "b"))
+        #expect(state.savedCount == 30)
+    }
+
     @Test func aLongQueueDoesNotEmptyTheFeed() throws {
         let item = { (n: Int) in
             WatchState.Item(id: "\(n)", title: "T", podcast: "P", status: "", overview: String(repeating: "a", count: 2_000), keyPoints: [])
