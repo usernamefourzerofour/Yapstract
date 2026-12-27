@@ -72,16 +72,19 @@ struct EpisodeView: View {
         if let overview = item.overview {
             Text(overview).font(.yap(.body))
             ForEach(item.keyPoints, id: \.self) { point in
-                Button {
-                    player.play(item, at: point.start)
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let start = point.start { TimePill(time: start) }
-                        Text(point.text).font(.yap(.body))
+                if let start = point.start {
+                    Button {
+                        player.play(item, at: start)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            TimePill(time: start)
+                            Text(point.text).font(.yap(.body))
+                        }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
+                } else {
+                    Text("• " + point.text).font(.yap(.body)).padding(.vertical, 4)
                 }
-                .disabled(point.start == nil)
             }
         } else {
             Text(item.status.isEmpty ? "No summary yet" : item.status).font(.yap(.body)).foregroundStyle(.secondary)

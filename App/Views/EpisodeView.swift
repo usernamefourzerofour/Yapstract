@@ -13,7 +13,7 @@ struct EpisodeView: View {
             if search.isEmpty {
                 header
                 summary
-                if !chapters.isEmpty { chapterSection }
+                if !chapters.isEmpty, Library.shared.timestamps != .yapstract { chapterSection }
                 if !episode.notes.isEmpty {
                     Section {
                         Text(notes ?? AttributedString(episode.notes)).font(.yap(.body)).textSelection(.enabled)
@@ -73,20 +73,29 @@ struct EpisodeView: View {
         return Locale(identifier: "en").localizedString(forLanguageCode: language)
     }
 
+    private var showsPointTimes: Bool { chapters.isEmpty || Library.shared.timestamps != .podcast }
+
     @ViewBuilder private var summary: some View {
         Section {
             if let summary = episode.summary {
                 Text(summary.overview).font(.yap(.body)).textSelection(.enabled)
                 ForEach(summary.keyPoints, id: \.self) { point in
-                    Button {
-                        Player.shared.play(episode, at: point.start)
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            if let start = point.start { TimePill(time: start) }
-                            Text(point.text).font(.yap(.body)).foregroundStyle(Color.primary)
+                    if let start = point.start, showsPointTimes {
+                        Button {
+                            Player.shared.play(episode, at: start)
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                TimePill(time: start)
+                                Text(point.text).font(.yap(.body)).foregroundStyle(Color.primary)
+                            }
                         }
+                    } else {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text("•").accessibilityHidden(true)
+                            Text(point.text)
+                        }
+                        .font(.yap(.body))
                     }
-                    .disabled(point.start == nil)
                 }
                 if summary.isPartial {
                     Text("Some parts of the episode could not be summarised.").font(.yap(.footnote)).foregroundStyle(.secondary)

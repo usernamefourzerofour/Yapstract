@@ -295,6 +295,26 @@ final class Library {
         save()
     }
 
+    /// Which times to show on an episode that has chapters from the podcast. Others always have Yapstract's.
+    enum Timestamps: String, CaseIterable {
+        case both, yapstract, podcast
+
+        var title: String {
+            switch self {
+            case .both: "Both"
+            case .yapstract: "Yapstract's"
+            case .podcast: "The podcast's"
+            }
+        }
+    }
+
+    var timestamps = Timestamps(rawValue: UserDefaults.standard.string(forKey: "timestamps") ?? "") ?? .both {
+        didSet {
+            UserDefaults.standard.set(timestamps.rawValue, forKey: "timestamps")
+            WatchBridge.shared.update()
+        }
+    }
+
     var cleanup = AudioFiles.Cleanup(rawValue: UserDefaults.standard.string(forKey: "cleanup") ?? "") ?? .week {
         didSet {
             UserDefaults.standard.set(cleanup.rawValue, forKey: "cleanup")

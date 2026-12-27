@@ -56,7 +56,11 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
 
     @MainActor private static func item(_ episode: Episode) -> WatchState.Item {
-        let summary = episode.summary
+        var summary = episode.summary
+        // The watch follows the choice of timestamps made on the iPhone.
+        if Library.shared.timestamps == .podcast, summary != nil, !episode.chapters.isEmpty {
+            summary?.keyPoints = summary?.keyPoints.map { KeyPoint(text: $0.text, start: nil) } ?? []
+        }
         return WatchState.Item(id: episode.id, title: episode.title, podcast: episode.podcast?.title ?? "",
                                status: episode.statusText, overview: summary?.overview, keyPoints: summary?.keyPoints ?? [],
                                audioURL: episode.audioURL, position: episode.position, artworkURL: episode.podcast?.artworkURL,

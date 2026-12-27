@@ -40,6 +40,17 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Theme.bubble)
                 Section {
+                    Picker("Show", selection: $library.timestamps) {
+                        ForEach(Library.Timestamps.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.navigationLink)
+                } header: {
+                    Text("Timestamps")
+                } footer: {
+                    Text("For episodes where the podcast has its own chapters: the times next to Yapstract's key points, the podcast's chapters, or both. The player always has the chapters.")
+                }
+                .listRowBackground(Theme.bubble)
+                Section {
                     Picker("Remove automatically", selection: $library.cleanup) {
                         ForEach(AudioFiles.Cleanup.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
