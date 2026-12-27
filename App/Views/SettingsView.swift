@@ -34,9 +34,9 @@ struct SettingsView: View {
                 Section {
                     Toggle("Only when charging", isOn: $power.onlyWhenCharging)
                 } header: {
-                    Text("Summaries")
+                    Text("Battery")
                 } footer: {
-                    Text("Transcribing and summarising happen on this iPhone and use battery. They always pause in Low Power Mode. While charging, up to three episodes are worked on at once. An episode you start yourself runs right away.")
+                    Text("New episodes are downloaded, transcribed and summarised on this iPhone, which uses battery. It always pauses in Low Power Mode. While charging, up to three episodes are worked on at once. An episode you start yourself runs right away.")
                 }
                 .listRowBackground(Theme.bubble)
                 Section {

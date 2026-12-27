@@ -17,7 +17,7 @@ final class Power {
         }
     }
 
-    /// Work the user has started runs in any case.
+    /// Downloads, transcripts and summaries. Work the user has started runs in any case.
     var allowsAutomaticWork: Bool { !isLow && (isCharging || !onlyWhenCharging) }
 
     private init() {
@@ -33,7 +33,8 @@ final class Power {
         }
     }
 
-    private func read() {
+    /// Also for when the app has slept, and may have missed a change.
+    func read() {
         isCharging = [.charging, .full].contains(UIDevice.current.batteryState)
         isLow = ProcessInfo.processInfo.isLowPowerModeEnabled
         isHot = [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)

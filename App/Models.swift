@@ -134,15 +134,15 @@ final class Episode {
     }
 
     /// Waits for the charger, or for Low Power Mode to end.
-    @MainActor var isWaitingForPower: Bool { stage == .waiting && isAutomaticDownload && !Power.shared.allowsAutomaticWork }
+    @MainActor var isWaitingForPower: Bool { [.waiting, .downloading].contains(stage) && isAutomaticDownload && !Power.shared.allowsAutomaticWork }
 
     @MainActor var statusText: String {
-        switch stage {
+        if isWaitingForPower { return Power.shared.isLow ? "Saving its breath in Low Power Mode" : "Yaps when plugged in" }
+        return switch stage {
         case .new: ""
         case .downloading:
             isAutomaticDownload && Connection.shared.isExpensive && !Connection.shared.usesCellularData ? "Waiting for Wi-Fi" : "Downloading"
-        case .waiting:
-            !isWaitingForPower ? "Waiting for summary" : Power.shared.isLow ? "Paused in Low Power Mode" : "Waiting for the charger"
+        case .waiting: "Waiting for summary"
         case .transcribing: "Listening for you"
         case .summarizing: "Summarising"
         case .done: "Summary ready"

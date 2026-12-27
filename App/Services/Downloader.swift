@@ -17,16 +17,45 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
         return URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
     }()
 
-    /// Reconnects to downloads that ran while the app was closed, and restarts the ones that were lost.
+    /// The episodes this process has started or found a task for. Main thread only.
+    private var known: Set<String> = []
+
+    /// Makes the downloads fit the power there is: automatic ones wait when they may not run, and go on from where they
+    /// were when they may. Also restarts the ones that were lost while the app was closed.
     @MainActor func resume() async {
-        let running = Set(await session.allTasks.compactMap(\.taskDescription))
-        for episode in Library.shared.episodes(in: [.downloading]) where !running.contains(episode.id) {
-            start(id: episode.id, url: episode.audioURL, automatic: episode.isAutomaticDownload)
+        let tasks = await session.allTasks
+        Power.shared.read()
+        known.formUnion(tasks.compactMap(\.taskDescription))
+        for episode in Library.shared.episodes(in: [.downloading]) {
+            let own = tasks.filter { $0.taskDescription == episode.id }
+            if episode.isWaitingForPower {
+                own.forEach { $0.suspend() }
+            } else if known.contains(episode.id) {
+                own.filter { $0.state == .suspended }.forEach { $0.resume() }
+            } else {
+                start(id: episode.id, url: episode.audioURL, automatic: episode.isAutomaticDownload)
+            }
         }
     }
 
-    /// Automatic downloads use cellular data only if the user allows it, and never Low Data Mode.
+    /// Automatic downloads use cellular data only if the user allows it, and never Low Data Mode. They follow the same
+    /// rules for power as the summaries; `resume` starts them later.
     @MainActor func start(id: String, url: URL, automatic: Bool) {
+        if automatic {
+            guard Power.shared.allowsAutomaticWork else { return }
+            begin(id: id, url: url, automatic: true)
+        } else {
+            known.insert(id)
+            Task {
+                // One that waits for power or wi-fi would hold this one back.
+                for task in await session.allTasks where task.taskDescription == id { task.cancel() }
+                begin(id: id, url: url, automatic: false)
+            }
+        }
+    }
+
+    @MainActor private func begin(id: String, url: URL, automatic: Bool) {
+        known.insert(id)
         var request = URLRequest(url: url)
         request.allowsExpensiveNetworkAccess = !automatic || Connection.shared.usesCellularData
         request.allowsConstrainedNetworkAccess = !automatic
@@ -40,11 +69,13 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
         let tasks = await session.allTasks
         for episode in Library.shared.episodes(in: [.downloading]) where episode.isAutomaticDownload {
             tasks.filter { $0.taskDescription == episode.id }.forEach { $0.cancel() }
+            known.remove(episode.id)
             start(id: episode.id, url: episode.audioURL, automatic: true)
         }
     }
 
-    func cancel(id: String) {
+    @MainActor func cancel(id: String) {
+        known.remove(id)
         session.getAllTasks { tasks in
             tasks.filter { $0.taskDescription == id }.forEach { $0.cancel() }
         }
@@ -61,6 +92,7 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = downloadTask.taskDescription else { return }
         progress[id] = nil
+        known.remove(id)
         let response = downloadTask.response as? HTTPURLResponse
         MainActor.assumeIsolated {
             guard let episode = Library.shared.episode(id: id) else { return }
@@ -83,6 +115,8 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, (error as? URLError)?.code != .cancelled, let id = task.taskDescription else { return }
+        known.remove(id)
+        progress[id] = nil
         MainActor.assumeIsolated {
             Library.shared.episode(id: id)?.fail(error)
             Library.shared.save()

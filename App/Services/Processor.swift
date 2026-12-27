@@ -107,6 +107,7 @@ final class Processor {
         if !Power.shared.allowsAutomaticWork {
             for (id, item) in running where item.job.isAutomatic { stop(id) }
         }
+        Task { await Downloader.shared.resume() }
         start()
     }
 
@@ -288,14 +289,30 @@ final class Processor {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.processID, using: .main) { task in
             MainActor.assumeIsolated {
                 self.run(task) {
-                    self.start()
-                    await self.finish()
+                    await Downloader.shared.resume()
+                    await self.workThroughAll()
                 }
             }
         }
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.continueID, using: .main) { task in
             guard let task = task as? BGContinuedProcessingTask else { return }
             MainActor.assumeIsolated { self.runContinued(task) }
+        }
+    }
+
+    /// Also what is downloaded meanwhile. Gives up when no download has moved for two minutes.
+    private func workThroughAll() async {
+        var last: [String: Double] = [:]
+        var stillFor = 0
+        while !Task.isCancelled {
+            start()
+            await finish()
+            guard Library.shared.episodes(in: [.downloading]).contains(where: { !$0.isWaitingForPower }) else { return }
+            let now = Downloader.shared.progress
+            stillFor = now == last ? stillFor + 5 : 0
+            last = now
+            guard stillFor < 120 else { return }
+            try? await Task.sleep(for: .seconds(5))
         }
     }
 
@@ -321,7 +338,7 @@ final class Processor {
         let waiting = Library.shared.episodes(in: [.waiting, .downloading, .transcribing, .summarizing])
         guard !waiting.isEmpty else { return }
         let processing = BGProcessingTaskRequest(identifier: Self.processID)
-        processing.requiresNetworkConnectivity = false
+        processing.requiresNetworkConnectivity = !waiting.contains { $0.stage != .downloading }
         processing.requiresExternalPower = Power.shared.onlyWhenCharging && !waiting.contains { !$0.isAutomaticDownload }
         try? BGTaskScheduler.shared.submit(processing)
     }
