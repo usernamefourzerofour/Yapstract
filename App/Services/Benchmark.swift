@@ -33,10 +33,17 @@ final class Benchmark {
 
     enum Problem: LocalizedError {
         case noAudio
-        var errorDescription: String? { "Download an episode first. The benchmark uses its audio." }
+        var errorDescription: String? { "There is no episode to use in this language. Add a podcast first." }
     }
 
-    func start() {
+    /// The languages of the podcasts in the library, as codes such as "da".
+    var languages: [String] {
+        Set(Library.shared.allPodcasts().compactMap { Self.code($0.language) }).sorted()
+    }
+
+    private static func code(_ language: String) -> String? { Locale(identifier: language).language.languageCode?.identifier }
+
+    func start(in language: String) {
         guard task == nil else { return }
         rows = []
         problem = nil
@@ -45,7 +52,7 @@ final class Benchmark {
             UIApplication.shared.isIdleTimerDisabled = true
             step = "Waiting for other work to stop"
             await Processor.shared.pause()
-            do { try await run() } catch {
+            do { try await run(in: language) } catch {
                 if !Task.isCancelled { problem = error.localizedDescription }
             }
             step = nil
@@ -73,12 +80,25 @@ final class Benchmark {
 
     // MARK: Measuring
 
-    private func run() async throws {
+    private func run(in code: String) async throws {
         let episodes = (try? Library.shared.context.fetch(.init(sortBy: [.init(\Episode.published, order: .reverse)]))) ?? []
-        guard let episode = episodes.first(where: { $0.localFile.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }),
-              let file = episode.localFile else { throw Problem.noAudio }
-        let language = episode.podcast?.language ?? "en"
+            .filter { Self.code($0.podcast?.language ?? "") == code }
+        let downloaded = episodes.first { $0.localFile.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+        guard let episode = downloaded ?? episodes.first, let language = episode.podcast?.language else { throw Problem.noAudio }
         conditions += "\nLanguage: \(language)"
+        var file = downloaded?.localFile
+        var temporary: URL?
+        defer { if let temporary { try? FileManager.default.removeItem(at: temporary) } }
+        if file == nil {
+            step = "Downloading an episode"
+            let (location, response) = try await URLSession.shared.download(from: episode.audioURL)
+            // The audio reader goes by the file's extension.
+            let named = URL.temporaryDirectory.appending(path: "benchmark-" + (response.suggestedFilename ?? "audio.mp3"))
+            try? FileManager.default.removeItem(at: named)
+            try FileManager.default.moveItem(at: location, to: named)
+            (file, temporary) = (named, named)
+        }
+        guard let file else { throw Problem.noAudio }
         step = "Preparing the audio"
         let (clip, length) = try await Task.detached { try Self.cut(file) }.value
         defer { try? FileManager.default.removeItem(at: clip) }
@@ -99,7 +119,7 @@ final class Benchmark {
 
         let summarizer = Summarizer()
         try summarizer.checkAvailability()
-        let source = episode.transcript ?? episodes.lazy.filter { $0.podcast?.language == language }.compactMap(\.transcript).first ?? heard
+        let source = episode.transcript ?? episodes.lazy.compactMap(\.transcript).first ?? heard
         guard let part = source.chunks(maxCharacters: summarizer.maxCharacters).first?.text else { return }
         let written = summarizer.language(for: language)
         let read: @Sendable () async throws -> Void = { try await summarizer.readPart(part, in: written) }
@@ -116,6 +136,10 @@ final class Benchmark {
         guard alone.count == 2 else { return }
         try await measure(.both, "One of each at once", [hear, read]) {
             String(format: "%.2f× as fast as one after the other", (alone[0] + alone[1]) / $0.seconds)
+        }
+        // What the app does while charging.
+        try await measure(.both, "Two transcribing, one summarising", [hear, hear, read]) {
+            String(format: "%.2f× as fast as one after the other", (alone[0] * 2 + alone[1]) / $0.seconds)
         }
     }
 

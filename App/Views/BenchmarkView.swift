@@ -4,6 +4,8 @@ import SwiftUI
 struct BenchmarkView: View {
     @State private var benchmark = Benchmark.shared
     @State private var power = Power.shared
+    @State private var languages: [String] = []
+    @State private var language = ""
 
     var body: some View {
         Form {
@@ -15,10 +17,13 @@ struct BenchmarkView: View {
                     }
                     Button("Stop", role: .destructive) { benchmark.stop() }
                 } else {
-                    Button("Start") { benchmark.start() }
+                    Picker("Language", selection: $language) {
+                        ForEach(languages, id: \.self) { Text(Locale.current.localizedString(forLanguageCode: $0) ?? $0).tag($0) }
+                    }
+                    Button("Start") { benchmark.start(in: language) }.disabled(language.isEmpty)
                 }
             } footer: {
-                Text("Transcribes four minutes of a downloaded episode, and summarises part of a transcript, with 1 to 4 at once. Keep Yapstract open. Other work waits meanwhile.")
+                Text("Transcribes four minutes of an episode in this language, and summarises part of a transcript, with 1 to 4 at once. Without a downloaded episode, it downloads one and removes it again. Keep Yapstract open. Other work waits meanwhile.")
             }
             .listRowBackground(Theme.bubble)
             if !power.isCharging || power.isLow {
@@ -40,6 +45,11 @@ struct BenchmarkView: View {
             }
         }
         .page()
+        .onAppear {
+            languages = benchmark.languages
+            // Danish uses another speech engine than English.
+            if language.isEmpty { language = languages.contains("da") ? "da" : languages.first ?? "" }
+        }
         .navigationTitle("Benchmark")
         .navigationBarTitleDisplayMode(.inline)
     }
