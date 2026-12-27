@@ -88,6 +88,7 @@ struct EpisodeProgress: View {
                     Text(episode.statusText)
                     Spacer()
                     Text(progress, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+                        .contentTransition(.numericText(value: progress))
                 }
                 .font(.yap(.subheadline, .bold))
                 GeometryReader { area in
@@ -97,6 +98,7 @@ struct EpisodeProgress: View {
                 }
                 .frame(height: 12)
             }
+            .animation(.easeOut(duration: 0.6), value: progress)
             .accessibilityElement()
             .accessibilityLabel(episode.statusText)
             .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))

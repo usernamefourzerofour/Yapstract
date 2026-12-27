@@ -44,14 +44,13 @@ struct Summarizer {
 
     /// Goes on from `done`, and passes the notes to `save` after each part.
     func summarize(_ transcript: YapstractCore.Transcript, title: String, podcast: String, after done: PartialNotes?,
-                   save: @Sendable (PartialNotes) async -> Void, progress: @Sendable (Double) -> Void) async throws -> EpisodeSummary {
+                   save: @Sendable (PartialNotes) async -> Void, progress: @escaping @Sendable (Double) -> Void) async throws -> EpisodeSummary {
         try checkAvailability()
         var read = done.flatMap { $0.chunkSize == maxCharacters ? $0 : nil } ?? PartialNotes(chunkSize: maxCharacters)
         let chunks = transcript.chunks(maxCharacters: maxCharacters)
         for (index, chunk) in chunks.enumerated().dropFirst(read.chunksRead) {
             // One extra step for writing the summary from the notes.
-            progress(Double(index) / Double(chunks.count + 1))
-            let notes = try await self.notes(on: chunk.text)
+            let notes = try await self.notes(on: chunk.text) { progress((Double(index) + $0) / Double(chunks.count + 1)) }
             read.add(notes.text, start: chunk.start, isPartial: notes.isPartial)
             await save(read)
         }
@@ -81,8 +80,9 @@ struct Summarizer {
         let prompt = "Podcast: \(podcast)\nEpisode: \(title)\n\n\(numbered)"
         let start = { (number: Int) in sections.indices.contains(number - 1) ? sections[number - 1].start : nil }
         do {
-            let draft = try await LanguageModelSession(model: model, instructions: instructions)
-                .respond(to: prompt, generating: SummaryDraft.self).content
+            let draft = try await answer(to: prompt, instructions: instructions, as: SummaryDraft.self, usualLength: 1_000) {
+                progress((Double(chunks.count) + $0) / Double(chunks.count + 1))
+            }
             return EpisodeSummary(overview: draft.overview, keyPoints: draft.keyPoints.map { KeyPoint(text: $0.text, start: start($0.section)) },
                                   isPartial: isPartial)
         } catch where ModelError(error) == .refused {
@@ -100,16 +100,26 @@ struct Summarizer {
         }
     }
 
+    /// Follows the answer while it is written, and reports how much of the usual length is there, from 0 to 1.
+    private func answer<Answer: Generable>(to prompt: String, instructions: String, as type: Answer.Type, usualLength: Int,
+                                           progress: (Double) -> Void) async throws -> Answer {
+        progress(0)
+        let stream = LanguageModelSession(model: model, instructions: instructions).streamResponse(to: prompt, generating: type)
+        for try await snapshot in stream {
+            progress(min(Double(snapshot.rawContent.jsonString.count) / Double(usualLength), 0.95))
+        }
+        return try await stream.collect().content
+    }
+
     /// Notes on one part. A part the model refuses is left out and reported as partial.
-    private func notes(on text: String) async throws -> (text: String, isPartial: Bool) {
+    private func notes(on text: String, progress: (Double) -> Void = { _ in }) async throws -> (text: String, isPartial: Bool) {
         try Task.checkCancellation()
         let instructions = """
             You take notes on a part of a podcast transcript. Always write in English, whatever language the \
             transcript is in. Use only what the transcript says. Skip advertisements and sponsors.
             """
         do {
-            let notes = try await LanguageModelSession(model: model, instructions: instructions)
-                .respond(to: text, generating: SectionNotes.self).content.notes
+            let notes = try await answer(to: text, instructions: instructions, as: SectionNotes.self, usualLength: 350, progress: progress).notes
             return (notes.joined(separator: "\n"), false)
         } catch {
             switch ModelError(error) {
