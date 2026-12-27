@@ -17,11 +17,11 @@ public struct WatchState: Codable, Equatable, Sendable {
         public var duration: TimeInterval?
         public var isFavorite: Bool?
         /// The long text of the summary. Left out where there is no room for it.
-        public var details: String?
+        public var longText: String?
 
         public init(id: String, title: String, podcast: String, status: String, overview: String?, keyPoints: [KeyPoint],
                     audioURL: URL? = nil, position: TimeInterval? = nil, artworkURL: URL? = nil, published: Date? = nil,
-                    duration: TimeInterval? = nil, isFavorite: Bool? = nil, details: String? = nil) {
+                    duration: TimeInterval? = nil, isFavorite: Bool? = nil, longText: String? = nil) {
             self.id = id
             self.title = title
             self.podcast = podcast
@@ -34,7 +34,7 @@ public struct WatchState: Codable, Equatable, Sendable {
             self.published = published
             self.duration = duration
             self.isFavorite = isFavorite
-            self.details = details
+            self.longText = longText
         }
     }
 
@@ -61,7 +61,7 @@ public struct WatchState: Codable, Equatable, Sendable {
     /// The episode as it was last sent, with its summary if any of the lists has it.
     public func item(_ id: String) -> Item? {
         let found = (items + [nowPlaying].compactMap { $0 } + (saved ?? []) + (queue ?? [])).filter { $0.id == id }
-        return found.first { $0.details != nil } ?? found.first { $0.overview != nil } ?? found.first
+        return found.first { $0.longText != nil } ?? found.first { $0.overview != nil } ?? found.first
     }
 
     /// Shows a change made on the watch at once, before the iPhone has answered.
@@ -93,16 +93,16 @@ public struct WatchState: Codable, Equatable, Sendable {
         while true {
             let data = try JSONEncoder().encode(state)
             if data.count <= maxBytes { return data }
-            if let last = state.items.lastIndex(where: { $0.details != nil }) {
-                state.items[last].details = nil
+            if let last = state.items.lastIndex(where: { $0.longText != nil }) {
+                state.items[last].longText = nil
                 continue
             }
-            if let last = state.saved?.lastIndex(where: { $0.details != nil }) {
-                state.saved?[last].details = nil
+            if let last = state.saved?.lastIndex(where: { $0.longText != nil }) {
+                state.saved?[last].longText = nil
                 continue
             }
-            if let last = state.queue?.lastIndex(where: { $0.details != nil }) {
-                state.queue?[last].details = nil
+            if let last = state.queue?.lastIndex(where: { $0.longText != nil }) {
+                state.queue?[last].longText = nil
                 continue
             }
             // The feed can spare the most, but a long queue must not empty it.

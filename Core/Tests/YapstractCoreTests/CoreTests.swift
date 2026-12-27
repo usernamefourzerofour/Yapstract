@@ -241,10 +241,10 @@ private let sample = """
 
     @Test func theWatchLosesLongTextsBeforeEpisodes() throws {
         let items = (0..<25).map {
-            WatchState.Item(id: "\($0)", title: "T", podcast: "P", status: "", overview: "O", keyPoints: [], details: String(repeating: "a", count: 4_000))
+            WatchState.Item(id: "\($0)", title: "T", podcast: "P", status: "", overview: "O", keyPoints: [], longText: String(repeating: "a", count: 4_000))
         }
         let read = try JSONDecoder().decode(WatchState.self, from: WatchState(items: items).encoded())
-        #expect(read.items.count == 25 && read.items[0].details != nil && read.items[24].details == nil)
+        #expect(read.items.count == 25 && read.items[0].longText != nil && read.items[24].longText == nil)
     }
 }
 

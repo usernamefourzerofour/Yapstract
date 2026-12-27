@@ -74,7 +74,7 @@ final class WatchDownloads: NSObject {
         for var item in downloads.compactMap({ state.item($0.item.id) }) {
             guard let index = downloads.firstIndex(where: { $0.item.id == item.id }) else { continue }
             // Only the long text may have been left out this time.
-            if item.details == nil, item.overview == downloads[index].item.overview { item.details = downloads[index].item.details }
+            if item.longText == nil, item.overview == downloads[index].item.overview { item.longText = downloads[index].item.longText }
             guard downloads[index].item != item,
                   // Its summary may have been left out this time, for lack of space.
                   item.overview != nil || downloads[index].item.overview == nil else { continue }

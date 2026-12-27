@@ -37,7 +37,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
             episodes.map { episode in
                 var item = Self.item(episode)
                 // Each summary is sent once; more would take up the little space there is.
-                if !sent.insert(episode.id).inserted { (item.overview, item.details, item.keyPoints) = (nil, nil, []) }
+                if !sent.insert(episode.id).inserted { (item.overview, item.longText, item.keyPoints) = (nil, nil, []) }
                 return item
             }
         }
@@ -64,7 +64,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
                                status: episode.statusText, overview: summary?.overview, keyPoints: points,
                                audioURL: episode.audioURL, position: episode.position, artworkURL: episode.podcast?.artworkURL,
                                published: episode.published, duration: episode.duration, isFavorite: episode.podcast?.isFavorite,
-                               details: summary?.details)
+                               longText: summary?.details)
     }
 
     @MainActor private func perform(_ command: WatchCommand) {
