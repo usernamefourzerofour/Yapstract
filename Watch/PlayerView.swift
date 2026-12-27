@@ -59,15 +59,19 @@ struct PlayerView: View {
     @Environment(WatchPlayer.self) private var player
     /// Set while a finger is on the timeline.
     @State private var target: TimeInterval?
+    /// The 40 and 41 mm watches only have room for the title.
+    private let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 4) {
+            VStack(spacing: 2) {
                 HStack(spacing: 8) {
-                    Artwork(url: player.item?.artworkURL, size: 38)
+                    if !isSmall { Artwork(url: player.item?.artworkURL, size: 38) }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(player.item?.podcast ?? "").font(.yap(.caption, .bold)).foregroundStyle(.secondary).lineLimit(1)
-                        Text(player.item?.title ?? "").font(.yap(.footnote, .black)).lineLimit(2)
+                        if !isSmall {
+                            Text(player.item?.podcast ?? "").font(.yap(.caption, .bold)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Text(player.item?.title ?? "").font(.yap(.footnote, .black)).lineLimit(isSmall ? 1 : 2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -76,7 +80,7 @@ struct PlayerView: View {
                 HStack {
                     Button("Back 15 seconds", systemImage: "gobackward.15") { player.skip(-15) }.frame(width: 44, height: 44)
                     Spacer()
-                    PlayButton(size: 50)
+                    PlayButton(size: 46)
                     Spacer()
                     Button("Forward 30 seconds", systemImage: "goforward.30") { player.skip(30) }.frame(width: 44, height: 44)
                 }
@@ -94,7 +98,8 @@ struct PlayerView: View {
                     }
                     .accessibilityLabel("Up next")
                     Spacer()
-                    VolumeControl().frame(width: 44, height: 30)
+                    // The system draws it 40 points large, whatever the frame.
+                    VolumeControl().scaleEffect(0.7).frame(width: 44, height: 30)
                 }
                 // Clear of the screen's round corners.
                 .padding(.horizontal, 14)
