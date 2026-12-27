@@ -13,7 +13,7 @@ struct EpisodeView: View {
             if search.isEmpty {
                 header
                 summary
-                if !chapters.isEmpty, Library.shared.timestamps != .yapstract { chapterSection }
+                chapterSection
                 if !episode.notes.isEmpty {
                     Section {
                         Text(notes ?? AttributedString(episode.notes)).font(.yap(.body)).textSelection(.enabled)
@@ -73,30 +73,10 @@ struct EpisodeView: View {
         return Locale(identifier: "en").localizedString(forLanguageCode: language)
     }
 
-    private var showsPointTimes: Bool { chapters.isEmpty || Library.shared.timestamps != .podcast }
-
     @ViewBuilder private var summary: some View {
         Section {
             if let summary = episode.summary {
                 Text(summary.overview).font(.yap(.body)).textSelection(.enabled)
-                ForEach(summary.keyPoints, id: \.self) { point in
-                    if let start = point.start, showsPointTimes {
-                        Button {
-                            Player.shared.play(episode, at: start)
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                TimePill(time: start)
-                                Text(point.text).font(.yap(.body)).foregroundStyle(Color.primary)
-                            }
-                        }
-                    } else {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text("•").accessibilityHidden(true)
-                            Text(point.text)
-                        }
-                        .font(.yap(.body))
-                    }
-                }
                 if summary.isPartial {
                     Text("Some parts of the episode could not be summarised.").font(.yap(.footnote)).foregroundStyle(.secondary)
                 }
@@ -157,15 +137,43 @@ struct EpisodeView: View {
         return result
     }
 
-    private var chapterSection: some View {
-        Section {
-            ForEach(chapters, id: \.self) { chapter in
-                TimedRow(start: chapter.start, text: chapter.title) { Player.shared.play(episode, at: chapter.start) }
+    /// Follows the choice in Settings. An episode without chapters of its own always has Yapstract's.
+    private var chapterList: [ChapterList.Entry] {
+        let choice = Library.shared.timestamps
+        return ChapterList(chapters: choice == .yapstract ? [] : chapters,
+                           points: choice == .podcast && !chapters.isEmpty ? [] : episode.summary?.keyPoints ?? []).entries
+    }
+
+    @ViewBuilder private var chapterSection: some View {
+        let entries = chapterList
+        if !entries.isEmpty {
+            Section {
+                ForEach(entries, id: \.self) { entry in
+                    Button {
+                        Player.shared.play(episode, at: entry.start)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Group {
+                                if let start = entry.start {
+                                    // Yellow is Yapstract's.
+                                    if entry.isFromPodcast {
+                                        Text(TimeText.clock(start)).font(.yap(.footnote, .bold)).monospacedDigit()
+                                    } else {
+                                        TimePill(time: start)
+                                    }
+                                }
+                            }
+                            .frame(minWidth: 62, alignment: .leading)
+                            Text(entry.text).font(.yap(.body)).foregroundStyle(Color.primary)
+                        }
+                    }
+                    .disabled(entry.start == nil)
+                }
+            } header: {
+                SectionTitle("Chapters")
             }
-        } header: {
-            SectionTitle("Chapters")
+            .listRowBackground(Theme.bubble)
         }
-        .listRowBackground(Theme.bubble)
     }
 
     private func transcriptSection(_ transcript: Transcript) -> some View {

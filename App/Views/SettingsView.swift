@@ -45,9 +45,9 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.navigationLink)
                 } header: {
-                    Text("Timestamps")
+                    Text("Chapters")
                 } footer: {
-                    Text("For episodes where the podcast has its own chapters: the times next to Yapstract's key points, the podcast's chapters, or both. The player always has the chapters.")
+                    Text("For episodes where the podcast has its own chapters. Both puts them in one list with Yapstract's key points, which have a yellow time. The player always uses the podcast's.")
                 }
                 .listRowBackground(Theme.bubble)
                 Section {

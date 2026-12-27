@@ -295,7 +295,7 @@ final class Library {
         save()
     }
 
-    /// Which times to show on an episode that has chapters from the podcast. Others always have Yapstract's.
+    /// Which chapters to show on an episode where the podcast has its own. Others always have Yapstract's key points.
     enum Timestamps: String, CaseIterable {
         case both, yapstract, podcast
 

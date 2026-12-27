@@ -199,6 +199,15 @@ private let sample = """
     }
 }
 
+@Suite struct ChapterListTests {
+    @Test func isInTheOrderOfTheEpisode() {
+        let list = ChapterList(chapters: [Chapter(start: 0, title: "Intro"), Chapter(start: 190, title: "News")],
+                               points: [KeyPoint(text: "No time", start: nil), KeyPoint(text: "Late", start: 400), KeyPoint(text: "Same", start: 190)])
+        #expect(list.entries.map(\.text) == ["Intro", "News", "Same", "Late", "No time"])
+        #expect(list.entries.map(\.isFromPodcast) == [true, true, false, false, false])
+    }
+}
+
 @Suite struct PlainSummaryTests {
     @Test func readsOverviewAndPoints() {
         let result = PlainSummary.parse("Two hosts talk.\nThey disagree.\n\n1: First point.\n- [2] Second point.\n**Section 3:** Third")
