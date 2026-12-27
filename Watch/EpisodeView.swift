@@ -20,7 +20,12 @@ struct EpisodeView: View {
             Section {
                 summary
             } header: {
-                Text("The short version").font(.yap(.headline, .heavy)).foregroundStyle(.white).textCase(nil)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("The Yapstract").font(.yap(.headline, .heavy)).foregroundStyle(.white)
+                    Text("(the short version)").font(.yap(.caption)).foregroundStyle(.secondary)
+                }
+                .textCase(nil)
+                .accessibilityElement(children: .combine)
             }
             .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bubble))
             Section { actions }

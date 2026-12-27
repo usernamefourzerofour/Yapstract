@@ -117,7 +117,11 @@ struct EpisodeView: View {
                 }
             }
         } header: {
-            SectionTitle("The short version")
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                SectionTitle("The Yapstract")
+                Text("(the short version)").font(.yap(.subheadline)).foregroundStyle(.secondary).textCase(nil)
+            }
+            .accessibilityElement(children: .combine)
         }
         .font(.yap(.body))
         .listRowBackground(Theme.bubble)
