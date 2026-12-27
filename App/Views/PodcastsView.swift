@@ -136,7 +136,7 @@ struct PodcastView: View {
         .page()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { FavoriteButton(podcast: podcast) }
-        .task { languages = await SpeechTranscriber.supportedLocales.map { $0.identifier(.bcp47) } }
+        .task { languages = await AppleTranscriber.supportedLocales.map { $0.identifier(.bcp47) } }
     }
 
     /// The feed's own value stays in the list, also when it is not one of the supported ones.

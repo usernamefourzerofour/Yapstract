@@ -20,23 +20,43 @@ enum TranscriptionError: LocalizedError {
         case .unavailable:
             "This device cannot transcribe speech."
         case .unsupportedLanguage(let code):
-            "Transcription does not support this language: \(Locale.current.localizedString(forIdentifier: code) ?? code). If the podcast is in another language, change it on the podcast's page."
+            "This iPhone cannot transcribe this language: \(Locale.current.localizedString(forIdentifier: code) ?? code). If the podcast is in another language, change it on the podcast's page."
         case .nothingHeard:
             "No speech was found in the episode."
         }
     }
 }
 
+/// Uses `SpeechTranscriber`, made for long recordings, and the engine behind dictation for the languages it lacks.
 struct AppleTranscriber: Transcriber {
+    /// The languages at least one of the two can hear.
+    static var supportedLocales: [Locale] {
+        get async {
+            let speech = SpeechTranscriber.isAvailable ? await SpeechTranscriber.supportedLocales : []
+            let known = Set(speech.map { $0.identifier(.bcp47) })
+            return speech + (await DictationTranscriber.supportedLocales).filter { !known.contains($0.identifier(.bcp47)) }
+        }
+    }
+
     func transcribe(_ file: URL, after done: PartialTranscript, save: @escaping @Sendable (PartialTranscript) async -> Void,
                     progress: @escaping @Sendable (Double) -> Void) async throws -> Transcript {
-        let language = done.language
-        guard SpeechTranscriber.isAvailable else { throw TranscriptionError.unavailable }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: language)) else {
-            throw TranscriptionError.unsupportedLanguage(language)
+        let language = Locale(identifier: done.language)
+        if SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language) {
+            let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [],
+                                                attributeOptions: [.audioTimeRange])
+            return try await run(transcriber, text: { String($0.text.characters) }, on: file, after: done, save: save, progress: progress)
         }
-        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [],
-                                            attributeOptions: [.audioTimeRange])
+        if let locale = await DictationTranscriber.supportedLocale(equivalentTo: language) {
+            let transcriber = DictationTranscriber(locale: locale, contentHints: [], transcriptionOptions: [.punctuation],
+                                                   reportingOptions: [], attributeOptions: [.audioTimeRange])
+            return try await run(transcriber, text: { String($0.text.characters) }, on: file, after: done, save: save, progress: progress)
+        }
+        throw TranscriptionError.unsupportedLanguage(done.language)
+    }
+
+    private func run<Module: SpeechModule>(_ transcriber: Module, text: @escaping @Sendable (Module.Result) -> String, on file: URL,
+                                           after done: PartialTranscript, save: @escaping @Sendable (PartialTranscript) async -> Void,
+                                           progress: @escaping @Sendable (Double) -> Void) async throws -> Transcript {
         // The language model is downloaded by iOS once and shared between apps.
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             try await request.downloadAndInstall()
@@ -54,7 +74,7 @@ struct AppleTranscriber: Transcriber {
                     // The times count from the start of the file. If they should count from where this run started, move them.
                     if offset == nil { offset = result.range.start.seconds < done.end - 5 ? done.end : 0 }
                     let end = result.range.end.seconds + (offset ?? 0)
-                    partial.add(String(result.text.characters), from: result.range.start.seconds + (offset ?? 0), to: end)
+                    partial.add(text(result), from: result.range.start.seconds + (offset ?? 0), to: end)
                     if length > 0 { progress(end / length) }
                     if Date.now.timeIntervalSince(lastSave) > 15 {
                         lastSave = .now
@@ -99,7 +119,7 @@ struct AppleTranscriber: Transcriber {
         }
     }
 
-    private func resume(_ audio: AVAudioFile, from start: TimeInterval, with analyzer: SpeechAnalyzer, _ transcriber: SpeechTranscriber) async throws {
+    private func resume(_ audio: AVAudioFile, from start: TimeInterval, with analyzer: SpeechAnalyzer, _ transcriber: any SpeechModule) async throws {
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
               let slices = AudioSlices(file: audio, from: start, format: format) else { throw TranscriptionError.unavailable }
         while !slices.isAtEnd {
