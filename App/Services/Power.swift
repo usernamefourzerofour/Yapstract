@@ -10,15 +10,31 @@ final class Power {
     private(set) var isCharging = false
     private(set) var isLow = false
     private(set) var isHot = false
+    /// Transcribing and summarising.
     var onlyWhenCharging = UserDefaults.standard.bool(forKey: "onlyWhenCharging") {
-        didSet {
-            UserDefaults.standard.set(onlyWhenCharging, forKey: "onlyWhenCharging")
-            Processor.shared.powerChanged()
-        }
+        didSet { changed("onlyWhenCharging", to: onlyWhenCharging) }
+    }
+    /// Until it is chosen, the same as for the summaries.
+    var downloadsOnlyWhenCharging = UserDefaults.standard.object(forKey: "downloadsOnlyWhenCharging") as? Bool
+        ?? UserDefaults.standard.bool(forKey: "onlyWhenCharging") {
+        didSet { changed("downloadsOnlyWhenCharging", to: downloadsOnlyWhenCharging) }
+    }
+    var pausesInLowPowerMode = UserDefaults.standard.object(forKey: "pausesInLowPowerMode") as? Bool ?? true {
+        didSet { changed("pausesInLowPowerMode", to: pausesInLowPowerMode) }
     }
 
-    /// Downloads, transcripts and summaries. Work the user has started runs in any case.
-    var allowsAutomaticWork: Bool { !isLow && (isCharging || !onlyWhenCharging) }
+    private func changed(_ key: String, to value: Bool) {
+        UserDefaults.standard.set(value, forKey: key)
+        // From here on it no longer follows the other one.
+        UserDefaults.standard.set(downloadsOnlyWhenCharging, forKey: "downloadsOnlyWhenCharging")
+        Processor.shared.powerChanged()
+    }
+
+    /// Low Power Mode is on, and the user wants the app to respect it.
+    var isPausedByLowPowerMode: Bool { isLow && pausesInLowPowerMode }
+    /// Transcripts and summaries. Work the user has started runs in any case.
+    var allowsAutomaticWork: Bool { !isPausedByLowPowerMode && (isCharging || !onlyWhenCharging) }
+    var allowsAutomaticDownloads: Bool { !isPausedByLowPowerMode && (isCharging || !downloadsOnlyWhenCharging) }
 
     private init() {
         UIDevice.current.isBatteryMonitoringEnabled = true

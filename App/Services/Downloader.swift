@@ -38,11 +38,11 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
         }
     }
 
-    /// Automatic downloads use cellular data only if the user allows it, and never Low Data Mode. They follow the same
-    /// rules for power as the summaries; `resume` starts them later.
+    /// Automatic downloads use cellular data only if the user allows it, and never Low Data Mode. When there is
+    /// no power for them, `resume` starts them later.
     @MainActor func start(id: String, url: URL, automatic: Bool) {
         if automatic {
-            guard Power.shared.allowsAutomaticWork else { return }
+            guard Power.shared.allowsAutomaticDownloads else { return }
             begin(id: id, url: url, automatic: true)
         } else {
             known.insert(id)

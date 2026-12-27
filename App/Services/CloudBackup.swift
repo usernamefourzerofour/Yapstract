@@ -33,7 +33,7 @@ final class CloudBackup {
     private static let showPrefix = "podcast."
     private static let marksPrefix = "episodes."
     private static let settingsKey = "settings"
-    private static let settings = ["usesCellularData", "onlyWhenCharging", "cleanup", "rate", "timestamps"]
+    private static let settings = ["usesCellularData", "onlyWhenCharging", "downloadsOnlyWhenCharging", "pausesInLowPowerMode", "cleanup", "rate", "timestamps"]
 
     private init() {
         NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store, queue: .main) { note in
@@ -154,6 +154,8 @@ final class CloudBackup {
         let settings = (store.dictionary(forKey: Self.settingsKey) ?? [:]).filter { UserDefaults.standard.object(forKey: $0.key) == nil }
         if let value = settings["usesCellularData"] as? Bool { Connection.shared.usesCellularData = value }
         if let value = settings["onlyWhenCharging"] as? Bool { Power.shared.onlyWhenCharging = value }
+        if let value = settings["downloadsOnlyWhenCharging"] as? Bool { Power.shared.downloadsOnlyWhenCharging = value }
+        if let value = settings["pausesInLowPowerMode"] as? Bool { Power.shared.pausesInLowPowerMode = value }
         if let value = (settings["cleanup"] as? String).flatMap(AudioFiles.Cleanup.init(rawValue:)) { Library.shared.cleanup = value }
         if let value = (settings["timestamps"] as? String).flatMap(Library.Timestamps.init(rawValue:)) { Library.shared.timestamps = value }
         if let value = (settings["rate"] as? NSNumber)?.floatValue, Player.rates.contains(value) { Player.shared.rate = value }

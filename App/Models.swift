@@ -134,10 +134,17 @@ final class Episode {
     }
 
     /// Waits for the charger, or for Low Power Mode to end.
-    @MainActor var isWaitingForPower: Bool { [.waiting, .downloading].contains(stage) && isAutomaticDownload && !Power.shared.allowsAutomaticWork }
+    @MainActor var isWaitingForPower: Bool {
+        guard isAutomaticDownload else { return false }
+        return switch stage {
+        case .downloading: !Power.shared.allowsAutomaticDownloads
+        case .waiting: !Power.shared.allowsAutomaticWork
+        default: false
+        }
+    }
 
     @MainActor var statusText: String {
-        if isWaitingForPower { return Power.shared.isLow ? "Saving its breath in Low Power Mode" : "Yaps when plugged in" }
+        if isWaitingForPower { return Power.shared.isPausedByLowPowerMode ? "Saving its breath in Low Power Mode" : "Yaps when plugged in" }
         return switch stage {
         case .new: ""
         case .downloading:

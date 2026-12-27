@@ -32,11 +32,13 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Theme.bubble)
                 Section {
-                    Toggle("Only when charging", isOn: $power.onlyWhenCharging)
+                    Toggle("Download only when charging", isOn: $power.downloadsOnlyWhenCharging)
+                    Toggle("Summarise only when charging", isOn: $power.onlyWhenCharging)
+                    Toggle("Pause in Low Power Mode", isOn: $power.pausesInLowPowerMode)
                 } header: {
                     Text("Battery")
                 } footer: {
-                    Text("New episodes are downloaded, transcribed and summarised on this iPhone, which uses battery. It always pauses in Low Power Mode. While charging, up to three episodes are worked on at once. An episode you start yourself runs right away.")
+                    Text("This is for new episodes; one you start yourself runs right away. Transcribing and summarising happen on this iPhone and use the most battery. While charging, up to three episodes are worked on at once.")
                 }
                 .listRowBackground(Theme.bubble)
                 Section {

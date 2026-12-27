@@ -339,7 +339,9 @@ final class Processor {
         guard !waiting.isEmpty else { return }
         let processing = BGProcessingTaskRequest(identifier: Self.processID)
         processing.requiresNetworkConnectivity = !waiting.contains { $0.stage != .downloading }
-        processing.requiresExternalPower = Power.shared.onlyWhenCharging && !waiting.contains { !$0.isAutomaticDownload }
+        processing.requiresExternalPower = waiting.allSatisfy {
+            $0.isAutomaticDownload && ($0.stage == .downloading ? Power.shared.downloadsOnlyWhenCharging : Power.shared.onlyWhenCharging)
+        }
         try? BGTaskScheduler.shared.submit(processing)
     }
 }
