@@ -39,7 +39,7 @@ enum SummaryError: LocalizedError {
 /// Summarises with Apple's on-device model. Its context is small (4,096 tokens), so an episode is read in
 /// parts: notes are taken on each part, and the summary is written from the notes.
 struct Summarizer {
-    private let maxCharacters = 6_000
+    let maxCharacters = 6_000
     private let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
 
     /// The language of a summary: the podcast's own when the model can write it, else English.
@@ -99,6 +99,7 @@ struct Summarizer {
             }
             return EpisodeSummary(overview: draft.overview, keyPoints: draft.keyPoints.map { KeyPoint(text: $0.text, start: start($0.section)) },
                                   isPartial: isPartial, language: language)
+                .timed(by: transcript, partStarts: sections.map(\.start))
         } catch where ModelError(error) == .refused {
             let format = """
 
@@ -111,6 +112,7 @@ struct Summarizer {
             guard !draft.overview.isEmpty else { throw SummaryError.refused }
             return EpisodeSummary(overview: draft.overview, keyPoints: draft.points.prefix(5).map { KeyPoint(text: $0.text, start: start($0.section)) },
                                   isPartial: isPartial, language: language)
+                .timed(by: transcript, partStarts: sections.map(\.start))
         }
     }
 

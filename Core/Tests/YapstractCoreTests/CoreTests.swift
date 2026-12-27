@@ -141,6 +141,25 @@ private let sample = """
     }
 }
 
+@Suite struct PointTimingTests {
+    let transcript = Transcript(segments: [
+        .init(start: 2, text: "næsten tre ud af ti biler har fejl på bremserne vi skal tale om test af anhænger bokse unge bilister og hyundai"),
+        .init(start: 40, text: "ja er der noget opdatering siden sidst nu pakker vi hårdt mod julen"),
+        .init(start: 100, text: "vi har lavet 7417 kontroller af bremser og dæk og næsten tre ud af ti biler har fejl"),
+        .init(start: 160, text: "de unge bilister kører galt og en kvinde på 49 blev sigtet for spirituskørsel i Aarhus"),
+        .init(start: 220, text: "så skal vi høre om en helt ny bil med software og ladning"),
+        .init(start: 500, text: "en kvinde på 27 blev anholdt i Aarhus")])
+
+    @Test func findsThePlaceInThePartAndNotTheOpening() {
+        let points = ["7417 kontroller af bremser og dæk er udført, og tre ud af ti biler har fejl på bremserne.",
+                      "En 49-årig kvinde blev sigtet for spirituskørsel i Aarhus.", "Noget helt andet."]
+        let summary = EpisodeSummary(overview: "", keyPoints: points.map { KeyPoint(text: $0, start: 2) } + [KeyPoint(text: "Uden tid", start: nil)], isPartial: false)
+        let timed = summary.timed(by: transcript, partStarts: [2, 500])
+        #expect(timed.keyPoints.map(\.start) == [100, 160, 2, nil])
+        #expect(timed.timed(by: transcript, partStarts: [2, 500]) == timed)
+    }
+}
+
 @Suite struct PlainSummaryTests {
     @Test func readsOverviewAndPoints() {
         let result = PlainSummary.parse("Two hosts talk.\nThey disagree.\n\n1: First point.\n- [2] Second point.\n**Section 3:** Third")

@@ -68,8 +68,21 @@ final class Processor {
     /// Episodes that were being worked on when the app was closed go back in the queue.
     func recover() {
         for episode in Library.shared.episodes(in: [.transcribing, .summarizing]) { episode.stage = .waiting }
+        timeOldSummaries()
         Library.shared.save()
         start()
+    }
+
+    /// Once: summaries from before build 12 have the time where a long part starts, not where the point is.
+    private func timeOldSummaries() {
+        let key = "hasTimedSummaries"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        for episode in Library.shared.episodes(in: [.done]) {
+            guard let summary = episode.summary, let transcript = episode.transcript else { continue }
+            let parts = transcript.chunks(maxCharacters: summarizer.maxCharacters).map(\.start)
+            episode.summary = summary.timed(by: transcript, partStarts: parts)
+        }
     }
 
     private func report(_ value: Double, on id: String, in stage: Episode.Stage) {
