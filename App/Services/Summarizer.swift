@@ -64,7 +64,7 @@ struct Summarizer {
         let chunks = transcript.chunks(maxCharacters: maxCharacters)
         for (index, chunk) in chunks.enumerated().dropFirst(read.chunksRead) {
             // One extra step for writing the summary from the notes.
-            let notes = try await self.notes(on: chunk.text, in: language) { progress((Double(index) + $0) / Double(chunks.count + 1)) }
+            let notes = try await self.notes(on: chunk.text, in: language, isOpening: index == 0) { progress((Double(index) + $0) / Double(chunks.count + 1)) }
             read.add(notes.text, start: chunk.start, isPartial: notes.isPartial)
             await save(read)
         }
@@ -127,12 +127,19 @@ struct Summarizer {
         return try await stream.collect().content
     }
 
+    /// The work of one part, for the benchmark.
+    func readPart(_ text: String, in language: String) async throws { _ = try await notes(on: text, in: language) }
+
     /// Notes on one part. A part the model refuses is left out and reported as partial.
-    private func notes(on text: String, in language: String, progress: (Double) -> Void = { _ in }) async throws -> (text: String, isPartial: Bool) {
+    private func notes(on text: String, in language: String, isOpening: Bool = false,
+                       progress: (Double) -> Void = { _ in }) async throws -> (text: String, isPartial: Bool) {
         try Task.checkCancellation()
+        // Without punctuation, the topics a host lists at the start are easily mixed into one false claim.
+        let opening = isOpening ? " The episode often opens with a quick list of the topics to come. Do not take notes on that list, "
+            + "only on what is talked about at length after it. Never join two topics into one claim." : ""
         let instructions = """
             You take notes on a part of a podcast transcript. \(rule(for: language)) \
-            Use only what the transcript says. Skip advertisements and sponsors.
+            Use only what the transcript says. Skip advertisements and sponsors.\(opening)
             """
         do {
             let notes = try await answer(to: text, instructions: instructions, as: SectionNotes.self, usualLength: 350, progress: progress).notes
@@ -143,8 +150,8 @@ struct Summarizer {
                 // Some languages use more tokens per character: read the part in halves.
                 let halves = YapstractCore.Transcript(segments: [TranscriptSegment(start: 0, text: text)]).chunks(maxCharacters: text.count / 2 + 1)
                 var combined = (text: "", isPartial: false)
-                for half in halves {
-                    let notes = try await self.notes(on: half.text, in: language)
+                for (index, half) in halves.enumerated() {
+                    let notes = try await self.notes(on: half.text, in: language, isOpening: isOpening && index == 0)
                     combined.text += (combined.text.isEmpty || notes.text.isEmpty ? "" : "\n") + notes.text
                     combined.isPartial = combined.isPartial || notes.isPartial
                 }
@@ -170,7 +177,7 @@ struct Summarizer {
         }
     }
 
-    private func checkAvailability() throws {
+    func checkAvailability() throws {
         switch model.availability {
         case .available:
             return

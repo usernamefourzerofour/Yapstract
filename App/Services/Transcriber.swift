@@ -29,6 +29,9 @@ enum TranscriptionError: LocalizedError {
 
 /// Uses `SpeechTranscriber`, made for long recordings, and the engine behind dictation for the languages it lacks.
 struct AppleTranscriber: Transcriber {
+    /// Keeps the model in memory between runs, so a benchmark does not measure how long it takes to load.
+    var keepsModel = false
+
     /// The languages at least one of the two can hear.
     static var supportedLocales: [Locale] {
         get async {
@@ -64,7 +67,8 @@ struct AppleTranscriber: Transcriber {
 
         let audio = try AVAudioFile(forReading: file)
         let length = Double(audio.length) / audio.processingFormat.sampleRate
-        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        let analyzer = SpeechAnalyzer(modules: [transcriber],
+                                      options: keepsModel ? .init(priority: .userInitiated, modelRetention: .processLifetime) : nil)
         let collector = Task {
             var partial = done
             var lastSave = Date.now

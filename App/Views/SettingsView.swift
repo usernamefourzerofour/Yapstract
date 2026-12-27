@@ -93,6 +93,14 @@ struct SettingsView: View {
                     Text("Keeps the podcasts you follow, what you have played, saved and queued, and your settings in your own iCloud. Audio, transcripts and summaries stay on this iPhone.")
                 }
                 .listRowBackground(Theme.bubble)
+                Section {
+                    NavigationLink("Benchmark") { BenchmarkView() }
+                } header: {
+                    Text("Debug")
+                } footer: {
+                    Text("Measures how many episodes this iPhone should work on at once.")
+                }
+                .listRowBackground(Theme.bubble)
             }
             .onAppear {
                 backup.read()

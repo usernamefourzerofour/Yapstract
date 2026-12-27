@@ -160,6 +160,21 @@ private let sample = """
     }
 }
 
+@Suite struct BenchmarkResultTests {
+    private func best(_ seconds: [Double], failed: [Int] = [0, 0, 0, 0]) -> Int? {
+        BenchmarkResult.best(seconds.enumerated().map { BenchmarkResult(jobs: $0.offset + 1, failed: failed[$0.offset], seconds: $0.element) })?.jobs
+    }
+
+    @Test func moreAtOnceMustBeClearlyFaster() {
+        #expect(best([10, 20, 30, 40]) == 1)
+        #expect(best([10, 19, 29, 39]) == 1)
+        #expect(best([10, 12, 17.5, 30]) == 2)
+        #expect(best([10, 11, 12, 13]) == 4)
+        #expect(best([10, 11, 12, 13], failed: [0, 0, 1, 2]) == 2)
+        #expect(best([0, 0, 0, 0]) == nil)
+    }
+}
+
 @Suite struct PlainSummaryTests {
     @Test func readsOverviewAndPoints() {
         let result = PlainSummary.parse("Two hosts talk.\nThey disagree.\n\n1: First point.\n- [2] Second point.\n**Section 3:** Third")

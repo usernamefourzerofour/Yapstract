@@ -22,6 +22,7 @@ final class Processor {
     private var current: Episode?
     private var startsAgain = false
     private var isContinued = false
+    private var isPaused = false
 
     /// The episodes the user has started come first. The others wait when the phone has to save power.
     private var next: Episode? {
@@ -30,6 +31,7 @@ final class Processor {
     }
 
     func start() {
+        guard !isPaused else { return }
         if work != nil {
             // Finished work is saved, so an automatic episode can give way to one the user has started.
             if current?.isAutomaticDownload == true, next?.isAutomaticDownload == false { stop(andStartAgain: true) }
@@ -53,6 +55,18 @@ final class Processor {
     private func stop(andStartAgain startsAgain: Bool) {
         self.startsAgain = startsAgain
         work?.cancel()
+    }
+
+    /// Stops the work, which is saved, and keeps it stopped until `resume`.
+    func pause() async {
+        isPaused = true
+        stop(andStartAgain: false)
+        await work?.value
+    }
+
+    func resume() {
+        isPaused = false
+        start()
     }
 
     func powerChanged() {
