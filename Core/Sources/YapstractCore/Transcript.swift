@@ -70,6 +70,8 @@ public struct EpisodeSummary: Codable, Equatable, Sendable {
     public var keyPoints: [KeyPoint]
     /// True when the language model refused parts of the transcript.
     public var isPartial: Bool
+    /// The code of the language it is written in. Nil in summaries from before this was stored, which are in English.
+    public var language: String?
 
     /// At 220 words a minute, and never less than one.
     public var readingMinutes: Int {
@@ -77,10 +79,11 @@ public struct EpisodeSummary: Codable, Equatable, Sendable {
         return max(1, Int((Double(words) / 220).rounded(.up)))
     }
 
-    public init(overview: String, keyPoints: [KeyPoint], isPartial: Bool) {
+    public init(overview: String, keyPoints: [KeyPoint], isPartial: Bool, language: String? = nil) {
         self.overview = overview
         self.keyPoints = keyPoints
         self.isPartial = isPartial
+        self.language = language
     }
 }
 
@@ -109,7 +112,8 @@ public enum PlainSummary {
     public static func isRefusal(_ text: String) -> Bool {
         let start = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "’", with: "'").prefix(120)
         guard !start.isEmpty else { return true }
-        return ["i'm sorry", "i am sorry", "sorry, ", "i can't", "i cannot", "i'm unable", "i am unable", "as an ai", "as a language model"]
+        return ["i'm sorry", "i am sorry", "sorry, ", "i can't", "i cannot", "i'm unable", "i am unable", "as an ai", "as a language model",
+                "beklager", "jeg beklager", "jeg kan ikke", "jeg kan desværre ikke", "jag kan inte", "es tut mir leid", "je suis désolé", "lo siento"]
             .contains(where: start.hasPrefix)
     }
 }

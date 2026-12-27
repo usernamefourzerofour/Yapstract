@@ -23,12 +23,17 @@ public struct PartialTranscript: Codable, Equatable, Sendable {
 public struct PartialNotes: Codable, Equatable, Sendable {
     /// The notes only fit a transcript that is split in the same way.
     public var chunkSize: Int
+    /// The code of the language they are written in.
+    public var language: String
     public var chunksRead = 0
     public var sections: [TranscriptSegment] = []
     /// True when the language model refused a chunk.
     public var isPartial = false
 
-    public init(chunkSize: Int) { self.chunkSize = chunkSize }
+    public init(chunkSize: Int, language: String) {
+        self.chunkSize = chunkSize
+        self.language = language
+    }
 
     public mutating func add(_ notes: String, start: TimeInterval, isPartial: Bool) {
         if !notes.isEmpty { sections.append(TranscriptSegment(start: start, text: notes)) }

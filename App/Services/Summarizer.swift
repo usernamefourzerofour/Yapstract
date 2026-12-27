@@ -4,20 +4,20 @@ import YapstractCore
 
 @Generable
 struct SectionNotes {
-    @Guide(description: "The most important facts, claims or stories in this part, one short English sentence each", .count(1...3))
+    @Guide(description: "The most important facts, claims or stories in this part, one short sentence each", .count(1...3))
     var notes: [String]
 }
 
 @Generable
 struct SummaryDraft {
-    @Guide(description: "What the episode is about and what it concludes, in 2 to 3 English sentences")
+    @Guide(description: "What the episode is about and what it concludes, in 2 to 3 sentences")
     var overview: String
     @Guide(description: "The main points of the whole episode, in the order they come", .count(3...5))
     var keyPoints: [Point]
 
     @Generable
     struct Point {
-        @Guide(description: "One English sentence")
+        @Guide(description: "One sentence")
         var text: String
         @Guide(description: "The number of the section the point comes from")
         var section: Int
@@ -42,15 +42,29 @@ struct Summarizer {
     private let maxCharacters = 6_000
     private let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
 
+    /// The language of a summary: the podcast's own when the model can write it, else English.
+    func language(for podcast: String) -> String {
+        let locale = Locale(identifier: podcast)
+        guard let code = locale.language.languageCode?.identifier, model.supportsLocale(locale) else { return "en" }
+        return code
+    }
+
+    /// The instruction names the language in English, like the rest of the prompt.
+    private func rule(for language: String) -> String {
+        let name = Locale(identifier: "en").localizedString(forLanguageCode: language) ?? "English"
+        return "You MUST write in \(name), whatever language the text is in."
+    }
+
     /// Goes on from `done`, and passes the notes to `save` after each part.
-    func summarize(_ transcript: YapstractCore.Transcript, title: String, podcast: String, after done: PartialNotes?,
+    func summarize(_ transcript: YapstractCore.Transcript, title: String, podcast: String, language: String, after done: PartialNotes?,
                    save: @Sendable (PartialNotes) async -> Void, progress: @escaping @Sendable (Double) -> Void) async throws -> EpisodeSummary {
         try checkAvailability()
-        var read = done.flatMap { $0.chunkSize == maxCharacters ? $0 : nil } ?? PartialNotes(chunkSize: maxCharacters)
+        var read = done.flatMap { $0.chunkSize == maxCharacters && $0.language == language ? $0 : nil }
+            ?? PartialNotes(chunkSize: maxCharacters, language: language)
         let chunks = transcript.chunks(maxCharacters: maxCharacters)
         for (index, chunk) in chunks.enumerated().dropFirst(read.chunksRead) {
             // One extra step for writing the summary from the notes.
-            let notes = try await self.notes(on: chunk.text) { progress((Double(index) + $0) / Double(chunks.count + 1)) }
+            let notes = try await self.notes(on: chunk.text, in: language) { progress((Double(index) + $0) / Double(chunks.count + 1)) }
             read.add(notes.text, start: chunk.start, isPartial: notes.isPartial)
             await save(read)
         }
@@ -64,7 +78,7 @@ struct Summarizer {
             var shorter: [TranscriptSegment] = []
             for start in stride(from: 0, to: sections.count, by: 3) {
                 let group = sections[start..<min(start + 3, sections.count)]
-                let notes = try await self.notes(on: group.map(\.text).joined(separator: "\n"))
+                let notes = try await self.notes(on: group.map(\.text).joined(separator: "\n"), in: language)
                 isPartial = isPartial || notes.isPartial
                 if !notes.text.isEmpty { shorter.append(TranscriptSegment(start: group.first!.start, text: notes.text)) }
             }
@@ -73,8 +87,8 @@ struct Summarizer {
         }
 
         let instructions = """
-            You write summaries of podcast episodes from notes. Always write in English, whatever language the notes \
-            are in. Use only what the notes say. Leave out advertisements and sponsors.
+            You write summaries of podcast episodes from notes. \(rule(for: language)) \
+            Use only what the notes say. Leave out advertisements and sponsors.
             """
         let numbered = sections.enumerated().map { "Section \($0.offset + 1):\n\($0.element.text)" }.joined(separator: "\n\n")
         let prompt = "Podcast: \(podcast)\nEpisode: \(title)\n\n\(numbered)"
@@ -84,7 +98,7 @@ struct Summarizer {
                 progress((Double(chunks.count) + $0) / Double(chunks.count + 1))
             }
             return EpisodeSummary(overview: draft.overview, keyPoints: draft.keyPoints.map { KeyPoint(text: $0.text, start: start($0.section)) },
-                                  isPartial: isPartial)
+                                  isPartial: isPartial, language: language)
         } catch where ModelError(error) == .refused {
             let format = """
 
@@ -96,7 +110,7 @@ struct Summarizer {
             let draft = PlainSummary.parse(text)
             guard !draft.overview.isEmpty else { throw SummaryError.refused }
             return EpisodeSummary(overview: draft.overview, keyPoints: draft.points.prefix(5).map { KeyPoint(text: $0.text, start: start($0.section)) },
-                                  isPartial: isPartial)
+                                  isPartial: isPartial, language: language)
         }
     }
 
@@ -112,11 +126,11 @@ struct Summarizer {
     }
 
     /// Notes on one part. A part the model refuses is left out and reported as partial.
-    private func notes(on text: String, progress: (Double) -> Void = { _ in }) async throws -> (text: String, isPartial: Bool) {
+    private func notes(on text: String, in language: String, progress: (Double) -> Void = { _ in }) async throws -> (text: String, isPartial: Bool) {
         try Task.checkCancellation()
         let instructions = """
-            You take notes on a part of a podcast transcript. Always write in English, whatever language the \
-            transcript is in. Use only what the transcript says. Skip advertisements and sponsors.
+            You take notes on a part of a podcast transcript. \(rule(for: language)) \
+            Use only what the transcript says. Skip advertisements and sponsors.
             """
         do {
             let notes = try await answer(to: text, instructions: instructions, as: SectionNotes.self, usualLength: 350, progress: progress).notes
@@ -128,7 +142,7 @@ struct Summarizer {
                 let halves = YapstractCore.Transcript(segments: [TranscriptSegment(start: 0, text: text)]).chunks(maxCharacters: text.count / 2 + 1)
                 var combined = (text: "", isPartial: false)
                 for half in halves {
-                    let notes = try await self.notes(on: half.text)
+                    let notes = try await self.notes(on: half.text, in: language)
                     combined.text += (combined.text.isEmpty || notes.text.isEmpty ? "" : "\n") + notes.text
                     combined.isPartial = combined.isPartial || notes.isPartial
                 }

@@ -65,6 +65,14 @@ struct EpisodeView: View {
         .listRowSeparator(.hidden)
     }
 
+    /// The podcast's language, when the summary is in another one. Older summaries are always in English.
+    private var otherLanguage: String? {
+        guard episode.transcriptData != nil, let summary = episode.summary, let podcast = episode.podcast else { return nil }
+        let language = Processor.shared.summarizer.language(for: podcast.language)
+        guard language != summary.language ?? "en" else { return nil }
+        return Locale(identifier: "en").localizedString(forLanguageCode: language)
+    }
+
     @ViewBuilder private var summary: some View {
         Section {
             if let summary = episode.summary {
@@ -82,6 +90,13 @@ struct EpisodeView: View {
                 }
                 if summary.isPartial {
                     Text("Some parts of the episode could not be summarised.").font(.yap(.footnote)).foregroundStyle(.secondary)
+                }
+                if let otherLanguage {
+                    Button("Write it in \(otherLanguage)", systemImage: "character.bubble") {
+                        // The transcript is still there, so only the summary is made again.
+                        episode.summary = nil
+                        Library.shared.download(episode)
+                    }
                 }
             } else {
                 switch episode.stage {

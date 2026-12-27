@@ -15,7 +15,7 @@ Yapstract is a podcast player for iPhone and Apple Watch that transcribes and su
 - iPhone and Apple Watch only, iOS 26.1 and watchOS 26. Must be publishable on the App Store.
 - No account, no server. Transcription and summaries run on the phone.
 - iCloud is optional and off by default, and only holds the list of subscriptions (`CloudBackup`).
-- Summaries are always in English: a short overview and 3–5 key points.
+- Summaries are in the podcast's own language, or in English when the model lacks it: a short overview and 3–5 key points.
 - Favourites rank higher in the feed.
 - Look: "Snakketøjet", yellow and black with summaries as speech bubbles, the Gabarito font, and a talking mouth as the icon. Colours and fonts are in `App/Views/Theme.swift`, and for the watch, which follows the iPhone app's dark look, in `Watch/WatchTheme.swift`; the icon's source is `design/icon.svg`.
 - Speech engine: Apple `SpeechTranscriber`, behind the `Transcriber` protocol so WhisperKit can replace it.
@@ -30,7 +30,7 @@ Yapstract is a podcast player for iPhone and Apple Watch that transcribes and su
 - The queue and downloads on the watch are tested in the watch Simulator (download, playback without a connection, next in queue). Not tested: a real watch, and the queue passing between watch and iPhone. On the watch, changes to the queue show at once (`WatchState.apply`) and reach the iPhone with `transferUserInfo`.
 - Transcribing a 3 hour 22 minute episode has worked on a phone. The model refused parts of its summary; iOS 27 reports that with `LanguageModelError`, not `GenerationError` (`ModelError` handles both). `Summarizer` then asks for plain text, where the permissive guardrails apply; not tested on a phone yet.
 - Work is saved bit by bit (`PartialTranscript`, `PartialNotes`) and goes on after an interruption. Not tested on a phone: going on in the middle of a file (`AudioSlices`), background work, and the charging and Low Power Mode rules (`Power`). Episodes are worked on one at a time, because speech and language models share the same chip.
-- `SpeechTranscriber` does not support Danish on Erik's iPhone. `AppleTranscriber` then tries `DictationTranscriber`; not verified on a phone yet, neither that it has Danish nor how good it is on a whole episode. If it fails, WhisperKit is the plan.
+- `SpeechTranscriber` does not support Danish on Erik's iPhone. `AppleTranscriber` then tries `DictationTranscriber`; it has transcribed a whole Danish episode on the phone, well enough for a sensible summary, but it misspells names.
 - An import keeps feeds that are not added yet in `Library.pending` and tries them again at every refresh. `ImportPodcastsIntent` counts as a synchronisation and skips shows the user has unsubscribed from.
 - Importing the Apple Podcasts library works on a phone with the shared shortcut that `AddPodcastsView` links to. The link stops working if the shortcut is no longer shared from iCloud.
 - `SpeechTranscriber` is reported not to work in the Simulator. Test transcription on a phone.

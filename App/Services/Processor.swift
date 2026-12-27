@@ -13,7 +13,7 @@ final class Processor {
     static let continueID = "dk.erik.yapstract.continue"
 
     private let transcriber: any Transcriber = AppleTranscriber()
-    private let summarizer = Summarizer()
+    let summarizer = Summarizer()
     private var work: Task<Void, Never>?
     /// How far the current step of the current episode is, from 0 to 1. Nil until something is known.
     private(set) var progress: Double?
@@ -118,6 +118,7 @@ final class Processor {
             episode.stage = .summarizing
             Library.shared.save()
             let summary = try await summarizer.summarize(transcript, title: episode.title, podcast: episode.podcast?.title ?? "",
+                                                         language: summarizer.language(for: episode.podcast?.language ?? "en"),
                                                          after: episode.partialNotes, save: { notes in
                 await self.save(notes, of: id)
             }, progress: { value in

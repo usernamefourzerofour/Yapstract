@@ -118,7 +118,7 @@ private let sample = """
     }
 
     @Test func refusedChunksCountAsRead() {
-        var notes = PartialNotes(chunkSize: 100)
+        var notes = PartialNotes(chunkSize: 100, language: "da")
         notes.add("A", start: 0, isPartial: false)
         notes.add("", start: 10, isPartial: true)
         notes.add("B", start: 20, isPartial: false)
@@ -135,9 +135,15 @@ private let sample = """
         #expect(PlainSummary.parse("2026 was a big year.").overview == "2026 was a big year.")
     }
 
+    @Test func summaryFromAnOlderVersionIsReadable() throws {
+        let old = #"{"overview":"O","keyPoints":[],"isPartial":false}"#
+        #expect(try JSONDecoder().decode(EpisodeSummary.self, from: Data(old.utf8)).language == nil)
+    }
+
     @Test func recognisesRefusals() {
         #expect(PlainSummary.isRefusal("I’m sorry, but I can’t help with that."))
         #expect(PlainSummary.isRefusal(" \n"))
+        #expect(PlainSummary.isRefusal("Beklager, det kan jeg ikke hjælpe med."))
         #expect(!PlainSummary.isRefusal("The hosts are sorry about the delay."))
     }
 }
