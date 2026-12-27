@@ -1,6 +1,6 @@
 import Foundation
 
-/// The podcast's chapters and the key points of the summary as one list, in the order of the episode.
+/// The chapters to show for an episode: the podcast's own, or the key points of the summary.
 public struct ChapterList: Equatable, Sendable {
     public struct Entry: Equatable, Hashable, Sendable {
         public var start: TimeInterval?
@@ -26,12 +26,14 @@ public struct ChapterList: Equatable, Sendable {
         public var isFromPodcast: Bool
     }
 
-    /// Points without a time come last. At the same time, the podcast's chapter comes first.
-    public init(chapters: [Chapter], points: [KeyPoint]) {
-        let all = chapters.map { Entry(start: $0.start, text: $0.title, isFromPodcast: true) }
-            + points.map { Entry(start: $0.start, text: $0.text, isFromPodcast: false) }
-        entries = all.enumerated()
-            .sorted { ($0.element.start ?? .infinity, $0.offset) < ($1.element.start ?? .infinity, $1.offset) }
-            .map(\.element)
+    /// When only one of the two exists, that is the one. Points without a time come last.
+    public init(chapters: [Chapter], points: [KeyPoint], prefersPodcast: Bool) {
+        if !chapters.isEmpty, prefersPodcast || points.isEmpty {
+            entries = chapters.map { Entry(start: $0.start, text: $0.title, isFromPodcast: true) }
+        } else {
+            entries = points.enumerated()
+                .sorted { ($0.element.start ?? .infinity, $0.offset) < ($1.element.start ?? .infinity, $1.offset) }
+                .map { Entry(start: $0.element.start, text: $0.element.text, isFromPodcast: false) }
+        }
     }
 }

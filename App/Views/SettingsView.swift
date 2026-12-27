@@ -40,14 +40,14 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Theme.bubble)
                 Section {
-                    Picker("Show", selection: $library.timestamps) {
+                    Picker("Use", selection: $library.timestamps) {
                         ForEach(Library.Timestamps.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.navigationLink)
                 } header: {
                     Text("Chapters")
                 } footer: {
-                    Text("For episodes where the podcast has its own chapters. Both puts them in one list with Yapstract's key points, which have a yellow time.")
+                    Text("For episodes where the podcast has its own chapters. Other episodes always have Yapstract's, which are the key points of the summary.")
                 }
                 .listRowBackground(Theme.bubble)
                 Section {

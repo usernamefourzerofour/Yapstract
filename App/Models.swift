@@ -116,12 +116,9 @@ final class Episode {
         return stored.isEmpty ? Chapter.fromNotes(notes) : stored
     }
 
-    /// `chapters` and the key points as one list. Follows the choice in Settings; an episode without chapters of its
-    /// own always has Yapstract's.
+    /// `chapters`, or Yapstract's key points: the user picks in Settings for the episodes that have both.
     @MainActor func chapterList(with chapters: [Chapter]) -> ChapterList {
-        let choice = Library.shared.timestamps
-        return ChapterList(chapters: choice == .yapstract ? [] : chapters,
-                           points: choice == .podcast && !chapters.isEmpty ? [] : summary?.keyPoints ?? [])
+        ChapterList(chapters: chapters, points: summary?.keyPoints ?? [], prefersPodcast: Library.shared.timestamps == .podcast)
     }
 
     var localFile: URL? { fileName.map { AudioFiles.folder.appending(path: $0) } }

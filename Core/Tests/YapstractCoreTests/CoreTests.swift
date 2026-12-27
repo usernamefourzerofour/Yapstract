@@ -200,12 +200,19 @@ private let sample = """
 }
 
 @Suite struct ChapterListTests {
-    @Test func isInTheOrderOfTheEpisode() {
-        let list = ChapterList(chapters: [Chapter(start: 0, title: "Intro"), Chapter(start: 190, title: "News")],
-                               points: [KeyPoint(text: "No time", start: nil), KeyPoint(text: "Late", start: 400), KeyPoint(text: "Same", start: 190)])
-        #expect(list.entries.map(\.text) == ["Intro", "News", "Same", "Late", "No time"])
-        #expect(list.stops.map(\.start) == [0, 190, 190, 400])
-        #expect(list.entries.map(\.isFromPodcast) == [true, true, false, false, false])
+    let chapters = [Chapter(start: 0, title: "Intro"), Chapter(start: 190, title: "News")]
+    let points = [KeyPoint(text: "No time", start: nil), KeyPoint(text: "Late", start: 400), KeyPoint(text: "Early", start: 65)]
+
+    @Test func usesOneOfTheTwo() {
+        #expect(ChapterList(chapters: chapters, points: points, prefersPodcast: true).entries.map(\.text) == ["Intro", "News"])
+        let own = ChapterList(chapters: chapters, points: points, prefersPodcast: false)
+        #expect(own.entries.map(\.text) == ["Early", "Late", "No time"])
+        #expect(own.stops.map(\.start) == [65, 400])
+    }
+
+    @Test func usesTheOtherWhenOneIsMissing() {
+        #expect(ChapterList(chapters: [], points: points, prefersPodcast: true).entries.count == 3)
+        #expect(ChapterList(chapters: chapters, points: [], prefersPodcast: false).entries.count == 2)
     }
 }
 

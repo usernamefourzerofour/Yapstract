@@ -295,20 +295,19 @@ final class Library {
         save()
     }
 
-    /// Which chapters to show on an episode where the podcast has its own. Others always have Yapstract's key points.
+    /// Which chapters to use for an episode where the podcast has its own. Others always have Yapstract's key points.
     enum Timestamps: String, CaseIterable {
-        case both, yapstract, podcast
+        case podcast, yapstract
 
         var title: String {
             switch self {
-            case .both: "Both"
             case .yapstract: "Yapstract's"
             case .podcast: "The podcast's"
             }
         }
     }
 
-    var timestamps = Timestamps(rawValue: UserDefaults.standard.string(forKey: "timestamps") ?? "") ?? .both {
+    var timestamps = Timestamps(rawValue: UserDefaults.standard.string(forKey: "timestamps") ?? "") ?? .podcast {
         didSet {
             UserDefaults.standard.set(timestamps.rawValue, forKey: "timestamps")
             Player.shared.updateChapters()
