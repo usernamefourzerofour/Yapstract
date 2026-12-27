@@ -37,14 +37,15 @@ struct TimePill: View {
 
 struct Bar: View {
     let part: Double
+    var height: CGFloat = 6
 
     var body: some View {
         GeometryReader { area in
             Capsule().fill(Theme.track).overlay(alignment: .leading) {
-                Capsule().fill(Theme.tongue).frame(width: max(6, area.size.width * min(max(part, 0), 1)))
+                Capsule().fill(Theme.tongue).frame(width: max(height, area.size.width * min(max(part, 0), 1)))
             }
         }
-        .frame(height: 6)
+        .frame(height: height)
     }
 }
 

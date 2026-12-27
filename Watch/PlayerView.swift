@@ -52,53 +52,57 @@ private struct PlayButton: View {
     }
 }
 
+/// One page without scrolling, so the Digital Crown is free for the volume.
 struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(PhoneLink.self) private var phone
     @Environment(WatchPlayer.self) private var player
+    /// Set while a finger is on the timeline.
+    @State private var target: TimeInterval?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        Artwork(url: player.item?.artworkURL, size: 40)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(player.item?.podcast ?? "").font(.yap(.caption, .bold)).foregroundStyle(.secondary).lineLimit(1)
-                            Text(player.item?.title ?? "").font(.yap(.body, .black)).lineLimit(2)
-                        }
-                        Spacer(minLength: 0)
+            VStack(spacing: 4) {
+                HStack(spacing: 8) {
+                    Artwork(url: player.item?.artworkURL, size: 38)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(player.item?.podcast ?? "").font(.yap(.caption, .bold)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(player.item?.title ?? "").font(.yap(.footnote, .black)).lineLimit(2)
                     }
-                    VStack(spacing: 2) {
-                        Bar(part: length > 0 ? player.time / length : 0)
-                        HStack {
-                            Text(TimeText.clock(player.time))
-                            Spacer()
-                            Text(TimeText.clock(length)).foregroundStyle(.secondary)
-                        }
-                        .font(.yap(.caption, .bold)).monospacedDigit()
-                    }
-                    HStack {
-                        Button("Back 15 seconds", systemImage: "gobackward.15") { player.skip(-15) }.frame(width: 44, height: 44)
-                        Spacer()
-                        PlayButton(size: 54)
-                        Spacer()
-                        Button("Forward 30 seconds", systemImage: "goforward.30") { player.skip(30) }.frame(width: 44, height: 44)
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .font(.title3)
-                    // The system's page: volume with the Digital Crown, and the choice of speaker or headphones.
-                    NavigationLink { NowPlayingView() } label: { pill("Volume and output", "speaker.wave.2.fill") }
-                    if let next = phone.state.queue?.first {
-                        NavigationLink { EpisodesPage(page: .queue) } label: {
-                            pill("Up next: \(next.title)", "text.line.first.and.arrowtriangle.forward")
-                        }
-                    }
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 4)
+                timeline
+                Spacer(minLength: 0)
+                HStack {
+                    Button("Back 15 seconds", systemImage: "gobackward.15") { player.skip(-15) }.frame(width: 44, height: 44)
+                    Spacer()
+                    PlayButton(size: 50)
+                    Spacer()
+                    Button("Forward 30 seconds", systemImage: "goforward.30") { player.skip(30) }.frame(width: 44, height: 44)
+                }
+                .font(.title3)
+                Spacer(minLength: 0)
+                HStack {
+                    NavigationLink { EpisodesPage(page: .queue) } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "text.line.first.and.arrowtriangle.forward")
+                            if let count = phone.state.queue?.count, count > 0 { Text(count, format: .number).monospacedDigit() }
+                        }
+                        .font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun)
+                        .frame(minWidth: 44, minHeight: 30)
+                        .contentShape(.rect)
+                    }
+                    .accessibilityLabel("Up next")
+                    Spacer()
+                    VolumeControl().frame(width: 44, height: 30)
+                }
+                // Clear of the screen's round corners.
+                .padding(.horizontal, 14)
             }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 4).padding(.bottom, 4)
+            .ignoresSafeArea(edges: .bottom)
             .navigationDestination(for: WatchState.Item.self) { EpisodeView(id: $0.id, fallback: $0) }
         }
         // The system fills the close button with the tint.
@@ -108,9 +112,57 @@ struct PlayerView: View {
 
     private var length: TimeInterval { player.duration > 0 ? player.duration : player.item?.duration ?? 0 }
 
-    private func pill(_ title: String, _ image: String) -> some View {
-        Label(title, systemImage: image).font(.yap(.footnote, .bold)).lineLimit(1)
-            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
-            .background(Theme.bubble, in: .rect(cornerRadius: 14))
+    private var timeline: some View {
+        let time = target ?? player.time
+        return VStack(spacing: 0) {
+            GeometryReader { area in
+                Bar(part: length > 0 ? time / length : 0, height: target == nil ? 6 : 12)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(.rect)
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                        guard length > 0 else { return }
+                        target = min(max(drag.location.x / area.size.width, 0), 1) * length
+                    }.onEnded { _ in
+                        if let target { player.seek(to: target) }
+                        target = nil
+                    })
+            }
+            // Taller than the bar, to be easy to hit.
+            .frame(height: 24)
+            HStack {
+                Text(TimeText.clock(time)).foregroundStyle(target == nil ? Color.primary : Theme.sun)
+                Spacer()
+                Text(TimeText.clock(length)).foregroundStyle(.secondary)
+            }
+            .font(.yap(.caption, .bold)).monospacedDigit()
+        }
+        .animation(.snappy(duration: 0.15), value: target == nil)
+        .accessibilityElement()
+        .accessibilityLabel("Position")
+        .accessibilityValue(TimeText.clock(time))
+        .accessibilityAdjustableAction { player.skip($0 == .increment ? 30 : -15) }
+    }
+}
+
+/// The system's volume level. It has the Digital Crown for as long as it is on the screen.
+private struct VolumeControl: View {
+    @State private var control = WKInterfaceVolumeControl(origin: .local)
+
+    var body: some View {
+        Representable(control: control).task {
+            control.setTintColor(UIColor(Theme.sun))
+            while !Task.isCancelled {
+                // Taps elsewhere take the crown away.
+                control.focus()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private struct Representable: WKInterfaceObjectRepresentable {
+        let control: WKInterfaceVolumeControl
+
+        func makeWKInterfaceObject(context: Context) -> WKInterfaceVolumeControl { control }
+        func updateWKInterfaceObject(_ control: WKInterfaceVolumeControl, context: Context) {}
     }
 }
