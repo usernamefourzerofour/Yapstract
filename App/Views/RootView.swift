@@ -41,6 +41,8 @@ struct FeedView: View {
     @Query private var episodes: [Episode]
     @Query private var podcasts: [Podcast]
     @State private var showsAdd = false
+    @State private var backup = CloudBackup.shared
+    @State private var isRestoring = false
     @State private var showsSettings = false
     @State private var showsQueue = false
     @State private var search = ""
@@ -83,7 +85,19 @@ struct FeedView: View {
                     Text("Add a podcast, or import your subscriptions from Apple Podcasts.")
                 } actions: {
                     Button("Add podcasts") { showsAdd = true }.buttonStyle(MainButtonStyle())
+                    if !backup.shows.isEmpty {
+                        Button("Restore ^[\(backup.shows.count) podcast](inflect: true) from iCloud") {
+                            isRestoring = true
+                            Task {
+                                await Library.shared.restore(backup.shows)
+                                isRestoring = false
+                            }
+                        }
+                        .font(.yap(.body, .bold)).foregroundStyle(Color.primary)
+                        .disabled(isRestoring)
+                    }
                 }
+                .onAppear { backup.read() }
             } else if let results {
                 if results.isEmpty { ContentUnavailableView.search(text: search) }
             } else if episodes.isEmpty {

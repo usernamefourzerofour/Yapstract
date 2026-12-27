@@ -138,10 +138,8 @@ final class Library {
         let urls = shows.map(\.feedURL)
         unsubscribed.removeAll(where: urls.contains)
         pending += urls.filter { !pending.contains($0) }
+        CloudBackup.shared.restoreSettings()
         await addPending(urls)
-        let favourites = Set(shows.filter(\.isFavorite).map(\.feedURL))
-        for podcast in allPodcasts() where favourites.contains(podcast.feedURL) { podcast.isFavorite = true }
-        save()
     }
 
     func forgetPending(_ url: URL) { pending.removeAll { $0 == url } }
@@ -153,8 +151,9 @@ final class Library {
                               author: feed.author, artworkURL: feed.artworkURL, language: feed.language ?? "en")
         context.insert(podcast)
         let new = merge(feed, into: podcast)
+        CloudBackup.shared.restoreDetails(of: podcast)
         // Only the latest episode of a new subscription, not the back catalogue.
-        if let latest = new.max(by: { $0.published < $1.published }) { download(latest, automatic: true) }
+        if let latest = new.max(by: { $0.published < $1.published }), !latest.isPlayed, !latest.isHidden { download(latest, automatic: true) }
         save()
         return true
     }

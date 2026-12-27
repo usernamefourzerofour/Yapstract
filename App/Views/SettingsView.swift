@@ -90,7 +90,7 @@ struct SettingsView: View {
                 } header: {
                     Text("iCloud")
                 } footer: {
-                    Text("Optional. Keeps a list of the podcasts you follow, and which are favourites, in your own iCloud. Episodes, transcripts and summaries stay on this iPhone.")
+                    Text("Keeps the podcasts you follow, what you have played, saved and queued, and your settings in your own iCloud. Audio, transcripts and summaries stay on this iPhone.")
                 }
                 .listRowBackground(Theme.bubble)
             }

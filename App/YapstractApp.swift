@@ -15,7 +15,9 @@ struct YapstractApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active: Task { await Library.shared.refresh() }
-            case .background: Processor.shared.scheduleBackgroundWork()
+            case .background:
+                Processor.shared.scheduleBackgroundWork()
+                CloudBackup.shared.write()
             default: break
             }
         }

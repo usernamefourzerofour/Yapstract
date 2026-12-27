@@ -126,6 +126,21 @@ private let sample = """
     }
 }
 
+@Suite struct EpisodeMarkTests {
+    @Test func roundTripIsShort() throws {
+        let marks = [EpisodeMark(id: "0123456789ab", isPlayed: true),
+                     EpisodeMark(id: "b", isHidden: true, isSaved: true, position: 125, queuePosition: 0)]
+        let data = try JSONEncoder().encode(marks)
+        #expect(try JSONDecoder().decode([EpisodeMark].self, from: data) == marks)
+        #expect(try JSONEncoder().encode(marks[0]).count < 32)
+    }
+
+    @Test func savedAndStartedEpisodesGoFirst() {
+        let marks = (0..<5).map { EpisodeMark(id: "\($0)", isPlayed: true) } + [EpisodeMark(id: "saved", isSaved: true), EpisodeMark(id: "queued", queuePosition: 0)]
+        #expect(EpisodeMark.mostImportant(marks, limit: 4).map(\.id) == ["saved", "queued", "0", "1"])
+    }
+}
+
 @Suite struct PlainSummaryTests {
     @Test func readsOverviewAndPoints() {
         let result = PlainSummary.parse("Two hosts talk.\nThey disagree.\n\n1: First point.\n- [2] Second point.\n**Section 3:** Third")
