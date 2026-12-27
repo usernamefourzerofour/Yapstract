@@ -164,15 +164,18 @@ final class Processor {
     /// Asks iOS to let the work the user has just started go on when they leave the app. iOS shows the progress.
     func continueInBackground(_ episode: Episode) {
         guard !isContinued else { return }
-        let request = BGContinuedProcessingTaskRequest(identifier: Self.continueID, title: "Yapping it down", subtitle: episode.title)
+        let request = BGContinuedProcessingTaskRequest(identifier: Self.continueID, title: Self.continueTitle, subtitle: episode.title)
         // Fails in the Simulator. The work then only runs while the app is open, or when iOS finds time for it.
         do { try BGTaskScheduler.shared.submit(request) } catch { print("The work cannot go on in the background: \(error)") }
     }
+
+    private static let continueTitle = "Yapping it down"
 
     private func runContinued(_ task: BGContinuedProcessingTask) {
         isContinued = true
         let job = Task {
             var ids: Set<String> = []
+            var shownID: String?
             task.progress.totalUnitCount = 1
             while !Task.isCancelled {
                 let episodes = Library.shared.episodes(in: [.downloading, .waiting, .transcribing, .summarizing]).filter { !$0.isAutomaticDownload }
@@ -182,7 +185,11 @@ final class Processor {
                 let left = episodes.map { 1 - share(of: $0) }.reduce(0, +)
                 task.progress.totalUnitCount = Int64(ids.count * 1000)
                 task.progress.completedUnitCount = Int64((Double(ids.count) - left) * 1000)
-                if let shown = current ?? episodes.first { task.updateTitle(shown.statusText, subtitle: shown.title) }
+                // Only for a new episode: iOS may open the Dynamic Island each time the text is set. The ring shows the progress.
+                if let shown = current ?? episodes.first, shown.id != shownID {
+                    shownID = shown.id
+                    task.updateTitle(Self.continueTitle, subtitle: shown.title)
+                }
                 try? await Task.sleep(for: .seconds(1))
             }
             isContinued = false
