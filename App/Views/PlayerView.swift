@@ -176,7 +176,11 @@ struct PlayerView: View {
                     player.seek(to: chapter.start)
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(TimeText.clock(chapter.start)).monospacedDigit().frame(minWidth: 50, alignment: .leading)
+                        Group {
+                            // Yellow is Yapstract's, like on the episode's page.
+                            if chapter.isFromPodcast { Text(TimeText.clock(chapter.start)).monospacedDigit() } else { TimePill(time: chapter.start) }
+                        }
+                        .frame(minWidth: 62, alignment: .leading)
                         Text(chapter.title)
                         Spacer(minLength: 0)
                     }
@@ -198,8 +202,10 @@ struct PlayerView: View {
     /// Goes to the start of this chapter, or to the one before within its first seconds.
     private func previousChapter() {
         guard let index = chapterIndex else { return player.seek(to: 0) }
-        let isAtStart = player.time - player.chapters[index].start < 3
-        player.seek(to: isAtStart ? (index > 0 ? player.chapters[index - 1].start : 0) : player.chapters[index].start)
+        let start = player.chapters[index].start
+        // Two can start at the same time.
+        let before = player.chapters.last { $0.start < start }?.start ?? 0
+        player.seek(to: player.time - start < 3 ? before : start)
     }
 
     private func nextChapter() {

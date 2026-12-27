@@ -137,15 +137,8 @@ struct EpisodeView: View {
         return result
     }
 
-    /// Follows the choice in Settings. An episode without chapters of its own always has Yapstract's.
-    private var chapterList: [ChapterList.Entry] {
-        let choice = Library.shared.timestamps
-        return ChapterList(chapters: choice == .yapstract ? [] : chapters,
-                           points: choice == .podcast && !chapters.isEmpty ? [] : episode.summary?.keyPoints ?? []).entries
-    }
-
     @ViewBuilder private var chapterSection: some View {
-        let entries = chapterList
+        let entries = episode.chapterList(with: chapters).entries
         if !entries.isEmpty {
             Section {
                 ForEach(entries, id: \.self) { entry in

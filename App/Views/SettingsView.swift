@@ -47,7 +47,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Chapters")
                 } footer: {
-                    Text("For episodes where the podcast has its own chapters. Both puts them in one list with Yapstract's key points, which have a yellow time. The player always uses the podcast's.")
+                    Text("For episodes where the podcast has its own chapters. Both puts them in one list with Yapstract's key points, which have a yellow time.")
                 }
                 .listRowBackground(Theme.bubble)
                 Section {

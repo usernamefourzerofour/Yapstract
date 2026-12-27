@@ -311,6 +311,7 @@ final class Library {
     var timestamps = Timestamps(rawValue: UserDefaults.standard.string(forKey: "timestamps") ?? "") ?? .both {
         didSet {
             UserDefaults.standard.set(timestamps.rawValue, forKey: "timestamps")
+            Player.shared.updateChapters()
             WatchBridge.shared.update()
         }
     }

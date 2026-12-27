@@ -192,6 +192,7 @@ final class Processor {
             })
             guard Library.shared.episode(id: id) != nil else { return .done }
             episode.summary = summary
+            Player.shared.updateChapters(of: episode)
             episode.partialNotesData = nil
             episode.stage = .done
             Library.shared.save()

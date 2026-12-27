@@ -19,7 +19,7 @@ final class Player {
     private(set) var isPlaying = false
     private(set) var time: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
-    private(set) var chapters: [Chapter] = []
+    private(set) var chapters: [ChapterList.Stop] = []
     var rate: Float = UserDefaults.standard.object(forKey: "rate") as? Float ?? 1 {
         didSet {
             UserDefaults.standard.set(rate, forKey: "rate")
@@ -59,6 +59,12 @@ final class Player {
         })
     }
 
+    /// When the podcast's chapters have been loaded, a summary is ready, or another choice is made in Settings.
+    func updateChapters(of changed: Episode? = nil) {
+        guard let episode, changed == nil || changed?.id == episode.id else { return }
+        chapters = episode.chapterList(with: episode.chapters).stops
+    }
+
     // MARK: Controls
 
     func play(_ new: Episode, at start: TimeInterval? = nil) {
@@ -71,10 +77,10 @@ final class Player {
             }
             duration = new.duration ?? 0
             time = start ?? new.position
-            chapters = new.chapters
+            updateChapters(of: new)
             Task {
                 await ChapterLoader.load(for: new)
-                if episode?.id == new.id { chapters = new.chapters }
+                updateChapters(of: new)
             }
             // Plays the downloaded file, or streams when there is none.
             player.replaceCurrentItem(with: AVPlayerItem(url: new.localFile ?? new.audioURL))

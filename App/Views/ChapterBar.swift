@@ -5,7 +5,7 @@ import YapstractCore
 struct ChapterBar: View {
     @Binding var time: TimeInterval
     let duration: TimeInterval
-    let chapters: [Chapter]
+    let chapters: [ChapterList.Stop]
     let onEditingChanged: (Bool) -> Void
     @State private var isDragging = false
 

@@ -17,6 +17,15 @@ public struct ChapterList: Equatable, Sendable {
 
     public var entries: [Entry]
 
+    /// The entries one can jump to.
+    public var stops: [Stop] { entries.compactMap { entry in entry.start.map { Stop(start: $0, title: entry.text, isFromPodcast: entry.isFromPodcast) } } }
+
+    public struct Stop: Equatable, Hashable, Sendable {
+        public var start: TimeInterval
+        public var title: String
+        public var isFromPodcast: Bool
+    }
+
     /// Points without a time come last. At the same time, the podcast's chapter comes first.
     public init(chapters: [Chapter], points: [KeyPoint]) {
         let all = chapters.map { Entry(start: $0.start, text: $0.title, isFromPodcast: true) }

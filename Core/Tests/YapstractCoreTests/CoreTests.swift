@@ -204,6 +204,7 @@ private let sample = """
         let list = ChapterList(chapters: [Chapter(start: 0, title: "Intro"), Chapter(start: 190, title: "News")],
                                points: [KeyPoint(text: "No time", start: nil), KeyPoint(text: "Late", start: 400), KeyPoint(text: "Same", start: 190)])
         #expect(list.entries.map(\.text) == ["Intro", "News", "Same", "Late", "No time"])
+        #expect(list.stops.map(\.start) == [0, 190, 190, 400])
         #expect(list.entries.map(\.isFromPodcast) == [true, true, false, false, false])
     }
 }
