@@ -1,6 +1,7 @@
 import AVFoundation
 import MediaPlayer
 import Observation
+import UIKit
 import YapstractCore
 
 @MainActor @Observable
@@ -32,6 +33,7 @@ final class Player {
 
     private let player = AVPlayer()
     private var lastSave = Date.distantPast
+    @ObservationIgnored private var artwork: (url: URL, picture: MPMediaItemArtwork)?
     private var observers: [Any] = []
 
     private init() {
@@ -102,6 +104,7 @@ final class Player {
             print("Audio session: \(error)")
         }
         player.play()
+        loadArtwork()
     }
 
     func pause() {
@@ -218,9 +221,20 @@ final class Player {
         }
     }
 
+    /// Tried again at every play, in case there was no connection.
+    private func loadArtwork() {
+        guard let url = episode?.podcast?.artworkURL, artwork?.url != url else { return }
+        Task {
+            guard let loaded = await ArtworkLoader.shared.load(ArtworkRequest(url: url, pixels: 600)),
+                  episode?.podcast?.artworkURL == url else { return }
+            artwork = (url, Self.artwork(loaded.image))
+            updateNowPlaying()
+        }
+    }
+
     private func updateNowPlaying() {
         guard let episode else { return }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: episode.title,
             MPMediaItemPropertyArtist: episode.podcast?.title ?? "",
             MPMediaItemPropertyPlaybackDuration: duration,
@@ -228,5 +242,13 @@ final class Player {
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(rate),
         ]
+        if let artwork, artwork.url == episode.podcast?.artworkURL { info[MPMediaItemPropertyArtwork] = artwork.picture }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    /// Not on the main actor, because the system asks for the picture on a thread of its own.
+    private nonisolated static func artwork(_ image: CGImage) -> MPMediaItemArtwork {
+        let picture = UIImage(cgImage: image)
+        return MPMediaItemArtwork(boundsSize: picture.size) { @Sendable _ in picture }
     }
 }

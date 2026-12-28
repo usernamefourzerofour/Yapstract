@@ -103,7 +103,7 @@ struct Artwork: View {
     }
 }
 
-private actor ArtworkCache {
+actor ArtworkCache {
     static let shared = ArtworkCache()
     private var images: [URL: CGImage] = [:]
     private var loads: [URL: Task<CGImage?, Never>] = [:]

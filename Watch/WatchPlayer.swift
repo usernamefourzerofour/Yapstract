@@ -1,6 +1,7 @@
 import AVFoundation
 import MediaPlayer
 import Observation
+import UIKit
 import YapstractCore
 
 /// Plays an episode, downloaded or streamed, on the watch itself: through its speaker or connected headphones.
@@ -17,6 +18,7 @@ final class WatchPlayer {
 
     private let player = AVPlayer()
     private var lastSave = Date.distantPast
+    @ObservationIgnored private var artwork: (url: URL, picture: MPMediaItemArtwork)?
     private var observers: [Any] = []
     private var itemObserver: NSKeyValueObservation?
 
@@ -68,6 +70,7 @@ final class WatchPlayer {
 
     func play() {
         guard let item else { return }
+        loadArtwork()
         Task {
             do {
                 // Long-form audio keeps playing with the wrist down. The system picks the route: connected
@@ -176,16 +179,34 @@ final class WatchPlayer {
         on(center.skipForwardCommand) { $0.skip(30) }
     }
 
+    /// Tried again at every play, in case there was no connection.
+    private func loadArtwork() {
+        guard let url = item?.artworkURL, artwork?.url != url else { return }
+        Task {
+            guard let image = await ArtworkCache.shared.image(for: url), item?.artworkURL == url else { return }
+            artwork = (url, Self.artwork(image))
+            updateNowPlaying()
+        }
+    }
+
     private func updateNowPlaying() {
         guard let item else { return }
         // Without this, the system page in the Simulator shows a play button during playback.
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        var info: [String: Any] = [
             MPMediaItemPropertyTitle: item.title,
             MPMediaItemPropertyArtist: item.podcast,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(player.defaultRate) : 0,
         ]
+        if let artwork, artwork.url == item.artworkURL { info[MPMediaItemPropertyArtwork] = artwork.picture }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    /// Not on the main actor, because the system asks for the picture on a thread of its own.
+    private nonisolated static func artwork(_ image: CGImage) -> MPMediaItemArtwork {
+        let picture = UIImage(cgImage: image)
+        return MPMediaItemArtwork(boundsSize: picture.size) { @Sendable _ in picture }
     }
 }
