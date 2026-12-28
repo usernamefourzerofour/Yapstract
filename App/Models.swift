@@ -144,7 +144,7 @@ final class Episode {
     }
 
     @MainActor var statusText: String {
-        if isWaitingForPower { return Power.shared.isPausedByLowPowerMode ? "Saving its breath in Low Power Mode" : "Yaps when plugged in" }
+        if isWaitingForPower { return Power.shared.isPausedByLowPowerMode ? "Saving its breath in Low Power Mode" : "Yapstracts when plugged in" }
         return switch stage {
         case .new: ""
         case .downloading:
