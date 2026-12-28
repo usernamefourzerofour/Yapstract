@@ -39,21 +39,20 @@ struct EpisodeView: View {
         }
     }
 
-    /// The title, and the date, the play button and the podcast in a card of their own.
-    @ViewBuilder private var header: some View {
+    /// One card in two parts: the title, and below it the date, the play button and the podcast.
+    private var header: some View {
         Section {
-            Text(episode.title).font(.yap(.title, .black)).foregroundStyle(Theme.ink).padding(.vertical, 8)
-        }
-        .listRowBackground(Theme.sun)
-        .listSectionSpacing(10)
-        Section {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(episode.published, format: .dateTime.day().month(.wide).year()).font(.yap(.subheadline))
-                    playButton
+            VStack(alignment: .leading, spacing: 20) {
+                Text(episode.title).font(.yap(.title, .black))
+                // The date and the picture start on the same line.
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(episode.published, format: .dateTime.day().month(.wide).year()).font(.yap(.subheadline))
+                        playButton
+                    }
+                    Spacer(minLength: 0)
+                    if let podcast = episode.podcast { podcastButton(podcast) }
                 }
-                Spacer(minLength: 0)
-                if let podcast = episode.podcast { podcastButton(podcast) }
             }
             .padding(.vertical, 8)
             .foregroundStyle(Theme.ink)
