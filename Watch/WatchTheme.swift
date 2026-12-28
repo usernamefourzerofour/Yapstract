@@ -32,12 +32,14 @@ import YapstractCore
         overlay {
             if Theme.isLight {
                 GeometryReader { area in
-                    Theme.ink.frame(height: area.safeAreaInsets.top).offset(y: -area.safeAreaInsets.top)
+                    Theme.ink.frame(height: area.safeAreaInsets.top)
+                        // Out to the edges of the screen.
+                        .padding(.horizontal, -20)
+                        .offset(y: -area.safeAreaInsets.top)
                 }
                 .allowsHitTesting(false)
             }
         }
-        .toolbarColorScheme(Theme.isLight ? .dark : nil, for: .navigationBar)
         .containerBackground(color, for: .navigation)
     }
 }
