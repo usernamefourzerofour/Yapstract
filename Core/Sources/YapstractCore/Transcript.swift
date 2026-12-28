@@ -89,6 +89,16 @@ public struct EpisodeSummary: Codable, Equatable, Sendable {
         self.isPartial = isPartial
         self.language = language
     }
+
+    /// Without the marks the model wrote, in the summaries from before they were taken out as well.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(overview: PlainSummary.withoutMarks(try values.decode(String.self, forKey: .overview)),
+                  details: try values.decodeIfPresent(String.self, forKey: .details).map(PlainSummary.withoutMarks),
+                  keyPoints: try values.decode([KeyPoint].self, forKey: .keyPoints),
+                  isPartial: try values.decode(Bool.self, forKey: .isPartial),
+                  language: try values.decodeIfPresent(String.self, forKey: .language))
+    }
 }
 
 /// A summary the language model wrote as plain text: the overview first, then lines such as "3: A point.".
@@ -119,6 +129,21 @@ public enum PlainSummary {
         if lines.count > 1, lines[0].hasSuffix(":") || lines[0].hasSuffix(":**") { lines.removeFirst() }
         let result = lines.joined(separator: " ").replacingOccurrences(of: "**", with: "")
         return result.isEmpty ? nil : result
+    }
+
+    /// Takes out a label at the start, such as "Episode Summary:", and the asterisks around words.
+    public static func withoutMarks(_ text: String) -> String {
+        var result = text
+        // In any language when it is in bold. The first marks can be gone already.
+        for label in ["^[*#\\s]*[^*:.!?\\n]{1,40}(\\*\\*\\s*:|:\\s*\\*\\*)\\s*", "^[*#\\s]*(?i:(episode )?(summary|overview))\\s*:\\s*"] {
+            // Quick to rule out, because the lists read their texts while they scroll.
+            guard result.prefix(50).contains(":") else { break }
+            let rest = result.replacingOccurrences(of: label, with: "", options: .regularExpression)
+            if !rest.isEmpty { result = rest }
+        }
+        guard result.contains("*") else { return result }
+        return result.replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "(?<![\\w*])\\*(\\S|\\S[^*\\n]*\\S)\\*(?![\\w*])", with: "$1", options: .regularExpression)
     }
 
     /// In plain text the model says no in words instead of with an error.

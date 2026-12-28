@@ -446,3 +446,23 @@ private let sample = """
         }
     }
 }
+
+@Suite struct SummaryMarksTests {
+    @Test(arguments: [
+        ("Episode Summary**: The episode discusses \"*You Can See Everything*\" and more.", "The episode discusses \"You Can See Everything\" and more."),
+        ("**Resumé:** Værten taler om *Naked Airport*.", "Værten taler om Naked Airport."),
+        ("Summary: Two hosts talk.", "Two hosts talk."),
+        ("Apple: a history of the company.", "Apple: a history of the company."),
+        ("A **bold** claim, and 2 * 3 * 4 is 24.", "A bold claim, and 2 * 3 * 4 is 24."),
+        ("Nothing to change here.", "Nothing to change here."),
+        ("Summary:", "Summary:"),
+    ]) func takesOutLabelsAndAsterisks(text: String, expected: String) {
+        #expect(PlainSummary.withoutMarks(text) == expected)
+    }
+
+    @Test func storedSummariesAreCleaned() throws {
+        let old = EpisodeSummary(overview: "Episode Summary**: Two hosts talk.", details: "About *Dune*.\n\nMore.", keyPoints: [], isPartial: true, language: "en")
+        let read = try JSONDecoder().decode(EpisodeSummary.self, from: JSONEncoder().encode(old))
+        #expect(read == EpisodeSummary(overview: "Two hosts talk.", details: "About Dune.\n\nMore.", keyPoints: [], isPartial: true, language: "en"))
+    }
+}
