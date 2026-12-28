@@ -39,24 +39,26 @@ struct EpisodeView: View {
         }
     }
 
-    private var header: some View {
+    /// The title, and the date, the play button and the podcast in a card of their own.
+    @ViewBuilder private var header: some View {
         Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(episode.title).font(.yap(.title, .black))
-                HStack(alignment: .bottom, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(episode.published, format: .dateTime.day().month(.wide).year()).font(.yap(.subheadline))
-                        playButton
-                    }
-                    Spacer(minLength: 0)
-                    if let podcast = episode.podcast { podcastButton(podcast) }
+            Text(episode.title).font(.yap(.title, .black)).foregroundStyle(Theme.ink).padding(.vertical, 8)
+        }
+        .listRowBackground(Theme.sun)
+        .listSectionSpacing(10)
+        Section {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(episode.published, format: .dateTime.day().month(.wide).year()).font(.yap(.subheadline))
+                    playButton
                 }
+                Spacer(minLength: 0)
+                if let podcast = episode.podcast { podcastButton(podcast) }
             }
             .padding(.vertical, 8)
             .foregroundStyle(Theme.ink)
         }
         .listRowBackground(Theme.sun)
-        .listRowSeparator(.hidden)
     }
 
     private var playButton: some View {
