@@ -2,13 +2,32 @@ import ImageIO
 import SwiftUI
 import YapstractCore
 
-/// The iPhone app's look in the dark, in sizes for the watch. The bubbles are lighter, to stand out on its black.
-enum Theme {
+/// The iPhone app's look, in sizes for the watch, and light when the iPhone app is. In the dark, the bubbles are
+/// lighter than there, to stand out on the watch's black.
+@MainActor enum Theme {
     static let sun = Color(red: 1, green: 0.788, blue: 0.122)
     static let ink = Color(red: 0.09, green: 0.075, blue: 0.039)
     static let tongue = Color(red: 1, green: 0.486, blue: 0.612)
-    static let bubble = Color(red: 0.26, green: 0.224, blue: 0.133)
-    static let track = Color(red: 0.4, green: 0.345, blue: 0.21)
+    /// Behind white symbols.
+    static let brown = Color(red: 0.4, green: 0.345, blue: 0.21)
+
+    static var isLight: Bool { PhoneLink.shared.state.isLight == true }
+    /// Behind the lists of episodes.
+    static var feed: Color { isLight ? sun : .black }
+    /// Behind every other page.
+    static var paper: Color { isLight ? Color(red: 1, green: 0.984, blue: 0.937) : .black }
+    static var bubble: Color { isLight ? .white : Color(red: 0.26, green: 0.224, blue: 0.133) }
+    static var track: Color { isLight ? Color(red: 0.937, green: 0.89, blue: 0.737) : brown }
+    /// Titles, symbols and the round buttons.
+    static var accent: Color { isLight ? ink : sun }
+    static var onAccent: Color { isLight ? sun : ink }
+}
+
+extension View {
+    /// The colours of text and symbols. The watch itself is always dark.
+    func followsPhone() -> some View { environment(\.colorScheme, Theme.isLight ? .light : .dark) }
+
+    func page(_ color: Color = Theme.paper) -> some View { containerBackground(color, for: .navigation) }
 }
 
 extension Font {

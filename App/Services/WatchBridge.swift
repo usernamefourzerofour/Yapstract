@@ -7,6 +7,14 @@ import WatchConnectivity
 final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     static let shared = WatchBridge()
     @MainActor private var pending: Task<Void, Never>?
+    /// Nil until the app has been on the screen.
+    @MainActor var isLight = UserDefaults.standard.object(forKey: "isLight") as? Bool {
+        didSet {
+            guard isLight != oldValue else { return }
+            UserDefaults.standard.set(isLight, forKey: "isLight")
+            update()
+        }
+    }
 
     func activate() {
         guard WCSession.isSupported() else { return }
@@ -48,7 +56,8 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         let state = WatchState(items: episodes.map(Self.item), nowPlaying: Player.shared.episode.map(Self.item),
                                isPlaying: Player.shared.isPlaying, rate: Player.shared.rate,
                                queue: queue, saved: saved,
-                               savedCount: try? Library.shared.context.fetchCount(FetchDescriptor<Episode>(predicate: #Predicate { $0.isSaved })))
+                               savedCount: try? Library.shared.context.fetchCount(FetchDescriptor<Episode>(predicate: #Predicate { $0.isSaved })),
+                               isLight: isLight)
         do {
             try session.updateApplicationContext(["state": state.encoded()])
         } catch {

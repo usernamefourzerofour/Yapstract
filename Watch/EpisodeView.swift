@@ -25,7 +25,7 @@ struct EpisodeView: View {
                 summary
             } header: {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("The Yapstract").font(.yap(.headline, .heavy)).foregroundStyle(.white)
+                    Text("The Yapstract").font(.yap(.headline, .heavy)).foregroundStyle(.primary)
                     Text("(the short version)").font(.yap(.caption)).foregroundStyle(.secondary)
                 }
                 .textCase(nil)
@@ -37,6 +37,7 @@ struct EpisodeView: View {
                 .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bubble))
         }
         .roomForMiniPlayer()
+        .page()
         .navigationTitle(item.podcast)
     }
 

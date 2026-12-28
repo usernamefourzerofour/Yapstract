@@ -10,7 +10,8 @@ struct YapstractWatchApp: App {
     var body: some Scene {
         WindowGroup {
             RootView().environment(phone).environment(player).environment(downloads)
-                .tint(Theme.sun)
+                .tint(Theme.accent)
+                .followsPhone()
                 .task { await downloads.resume() }
         }
         // The system wakes the app when downloads are done; the session then calls its delegate.
@@ -63,6 +64,7 @@ struct FeedView: View {
             }
         }
         .roomForMiniPlayer()
+        .page(Theme.feed)
         .navigationTitle("Feed")
     }
 
@@ -73,7 +75,7 @@ struct FeedView: View {
                 if count > 0 { Text(count, format: .number).monospacedDigit() }
             }
             .font(.yap(.footnote, .heavy))
-            .foregroundStyle(Theme.sun)
+            .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity, minHeight: 38)
             .background(Theme.bubble, in: .capsule)
         }
@@ -91,6 +93,7 @@ struct EpisodesPage: View {
     var body: some View {
         List { BubbleRows(items: items) }
             .roomForMiniPlayer()
+            .page(Theme.feed)
             .navigationTitle(title)
             .overlay {
                 if items.isEmpty { ContentUnavailableView(empty.0, systemImage: empty.1, description: Text(empty.2)) }
@@ -154,6 +157,7 @@ struct PodcastPage: View {
             BubbleRows(items: items)
         }
         .roomForMiniPlayer()
+        .page(Theme.feed)
         // Again after every change, so the page follows what is played and saved.
         .task(id: phone.state) { latest = await phone.episodes(ofPodcastWith: episode.id) ?? latest }
     }
@@ -194,7 +198,7 @@ struct BubbleRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title).font(.yap(.body, .heavy)).lineLimit(3)
                 if let overview = item.overview {
-                    Text(overview).font(.yap(.footnote)).foregroundStyle(.white.opacity(0.75)).lineLimit(3)
+                    Text(overview).font(.yap(.footnote)).foregroundStyle(.primary.opacity(0.75)).lineLimit(3)
                 } else if !item.status.isEmpty {
                     Text(item.status).font(.yap(.footnote)).foregroundStyle(.secondary)
                 }
@@ -253,7 +257,7 @@ private struct EpisodeActions: ViewModifier {
                 Button(isSaved ? "Remove from saved" : "Save", systemImage: isSaved ? "bookmark.slash" : "bookmark") {
                     phone.setSaved(!isSaved, item)
                 }
-                .tint(Theme.track)
+                .tint(Theme.brown)
             }
             .swipeActions(edge: .trailing) {
                 if downloads.download(of: item.id) != nil {
@@ -266,7 +270,7 @@ private struct EpisodeActions: ViewModifier {
                         phone.report(.finished(id: item.id), for: item.id)
                         downloads.remove(item.id)
                     }
-                    .tint(Theme.track)
+                    .tint(Theme.brown)
                 }
             }
     }

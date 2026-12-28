@@ -49,9 +49,11 @@ public struct WatchState: Codable, Equatable, Sendable {
     public var saved: [Item]?
     /// How many are saved on the iPhone, as `saved` only has the newest.
     public var savedCount: Int?
+    /// Whether the iPhone app is in light mode, as the watch has no such setting.
+    public var isLight: Bool?
 
     public init(items: [Item] = [], nowPlaying: Item? = nil, isPlaying: Bool = false, rate: Float? = nil,
-                queue: [Item]? = nil, saved: [Item]? = nil, savedCount: Int? = nil) {
+                queue: [Item]? = nil, saved: [Item]? = nil, savedCount: Int? = nil, isLight: Bool? = nil) {
         self.items = items
         self.nowPlaying = nowPlaying
         self.isPlaying = isPlaying
@@ -59,6 +61,7 @@ public struct WatchState: Codable, Equatable, Sendable {
         self.queue = queue
         self.saved = saved
         self.savedCount = savedCount
+        self.isLight = isLight
     }
 
     /// The episode as it was last sent, with its summary if any of the lists has it.

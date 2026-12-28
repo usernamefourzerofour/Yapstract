@@ -3,6 +3,8 @@ import SwiftUI
 
 struct RootView: View {
     @Query(filter: #Predicate<Episode> { $0.isSaved }) private var saved: [Episode]
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView {
@@ -18,6 +20,10 @@ struct RootView: View {
             }
         }
         .modifier(MiniPlayerAccessory())
+        // In the background the system tries both looks, for its pictures of the app.
+        .onChange(of: [colorScheme == .light, scenePhase == .active], initial: true) { _, new in
+            if new[1] { WatchBridge.shared.isLight = new[0] }
+        }
     }
 }
 

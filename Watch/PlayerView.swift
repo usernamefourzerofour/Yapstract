@@ -52,9 +52,9 @@ struct PlayButton: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
             .font(.system(size: size * 0.42))
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(Theme.onAccent)
             .frame(width: size, height: size)
-            .background(Theme.sun, in: .circle)
+            .background(Theme.accent, in: .circle)
     }
 }
 
@@ -98,7 +98,7 @@ struct PlayerView: View {
                         Image(systemName: "text.line.first.and.arrowtriangle.forward")
                         if let count = phone.state.queue?.count, count > 0 { Text(count, format: .number).monospacedDigit() }
                     }
-                    .font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun)
+                    .font(.yap(.footnote, .heavy)).foregroundStyle(Theme.accent)
                     .frame(minWidth: 44, minHeight: 30)
                     .contentShape(.rect)
                 }
@@ -109,10 +109,12 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 4).padding(.bottom, 4)
             .ignoresSafeArea(edges: .bottom)
+            .page()
             .episodeDestinations($path)
         }
         // The system fills the close button with the tint.
         .tint(Theme.track)
+        .followsPhone()
         .onChange(of: player.item == nil) { _, ended in if ended { dismiss() } }
     }
 
@@ -136,7 +138,7 @@ struct PlayerView: View {
             // Taller than the bar, to be easy to hit.
             .frame(height: 24)
             HStack {
-                Text(TimeText.clock(time)).foregroundStyle(target == nil ? Color.primary : Theme.sun)
+                Text(TimeText.clock(time)).foregroundStyle(target == nil ? Color.primary : Theme.tongue)
                 Spacer()
                 Text(TimeText.clock(length)).foregroundStyle(.secondary)
             }
