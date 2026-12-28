@@ -250,17 +250,12 @@ extension View {
     func episodeActions(_ episode: Episode, isInFeed: Bool = false) -> some View {
         swipeActions(edge: .leading) {
             if episode.queuePosition == nil {
-                Button("Queue", systemImage: "text.badge.plus") { Library.shared.addToQueue(episode) }.tint(Theme.tongue)
+                Button("Queue", systemImage: "text.badge.plus") { Library.shared.toggleQueued(episode) }.tint(Theme.tongue)
             } else {
-                Button("Remove from queue", systemImage: "text.badge.minus") {
-                    episode.queuePosition = nil
-                    Library.shared.save()
-                }
-                .tint(Theme.tongue)
+                Button("Remove from queue", systemImage: "text.badge.minus") { Library.shared.toggleQueued(episode) }.tint(Theme.tongue)
             }
             Button(episode.isSaved ? "Remove from saved" : "Save", systemImage: episode.isSaved ? "bookmark.slash" : "bookmark") {
-                withAnimation { episode.isSaved.toggle() }
-                Library.shared.save()
+                withAnimation { Library.shared.toggleSaved(episode) }
             }
             .tint(Theme.ink)
             // The rows in the feed have their own play button.

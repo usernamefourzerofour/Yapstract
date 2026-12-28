@@ -263,6 +263,17 @@ final class Library {
         save()
     }
 
+    func toggleQueued(_ episode: Episode) {
+        guard episode.queuePosition != nil else { return addToQueue(episode) }
+        episode.queuePosition = nil
+        save()
+    }
+
+    func toggleSaved(_ episode: Episode) {
+        episode.isSaved.toggle()
+        save()
+    }
+
     func setQueue(_ episodes: [Episode]) {
         for (index, episode) in episodes.enumerated() { episode.queuePosition = index }
         save()

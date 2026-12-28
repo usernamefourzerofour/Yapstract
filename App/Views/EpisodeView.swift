@@ -47,10 +47,13 @@ struct EpisodeView: View {
                 // The date and the picture start on the same line.
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(episode.published, format: .dateTime.day().month(.wide).year()).font(.yap(.subheadline))
-                        playButton
+                        details.font(.yap(.subheadline)).lineLimit(1).minimumScaleFactor(0.8)
+                        HStack(spacing: 8) {
+                            playButton
+                            queueButton
+                            saveButton
+                        }
                     }
-                    Spacer(minLength: 0)
                     if let podcast = episode.podcast { podcastButton(podcast) }
                 }
             }
@@ -60,22 +63,69 @@ struct EpisodeView: View {
         .listRowBackground(Theme.sun)
     }
 
+    private var details: Text {
+        let date = Text(episode.published, format: .dateTime.day().month(.wide).year())
+        guard let duration = episode.duration else { return date }
+        return Text("\(date) · \(length(duration))")
+    }
+
+    private func length(_ seconds: TimeInterval) -> String {
+        Duration.seconds(max(60, seconds)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+    }
+
     private var playButton: some View {
         let isPlaying = Player.shared.isPlaying(episode)
         return Button {
             Player.shared.toggle(episode)
         } label: {
-            HStack {
+            HStack(spacing: 6) {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                Text(isPlaying ? "Pause" : episode.position > 0 ? "Continue at \(TimeText.clock(episode.position))" : "Play")
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                if isPlaying {
+                    Text("Pause")
+                } else if episode.position > 0, let duration = episode.duration {
+                    let left = length(duration - episode.position)
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(left) left")
+                        Text(left)
+                    }
+                } else {
+                    Text(episode.position > 0 ? TimeText.clock(episode.position) : "Play")
+                }
             }
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(Theme.ink, in: .capsule)
         }
         .buttonStyle(.plain)
         .font(.yap(.body, .heavy))
         .foregroundStyle(Theme.sun)
-        .padding(.horizontal, 22).frame(minHeight: 50)
-        .background(Theme.ink, in: .capsule)
+        .accessibilityLabel(isPlaying ? "Pause" : episode.position > 0 ? "Continue at \(TimeText.clock(episode.position))" : "Play")
+    }
+
+    private var queueButton: some View {
+        let isQueued = episode.queuePosition != nil
+        return roundButton(isQueued ? "Remove from queue" : "Queue",
+                           symbol: isQueued ? "text.badge.checkmark" : "text.line.first.and.arrowtriangle.forward") {
+            Library.shared.toggleQueued(episode)
+        }
+    }
+
+    private var saveButton: some View {
+        roundButton(episode.isSaved ? "Remove from saved" : "Save", symbol: episode.isSaved ? "bookmark.fill" : "bookmark") {
+            Library.shared.toggleSaved(episode)
+        }
+    }
+
+    private func roundButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .bold))
+                .frame(width: 46, height: 46)
+                .background(Theme.ink.opacity(0.11), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     /// The podcast's picture and name, which open its page.
@@ -87,7 +137,7 @@ struct EpisodeView: View {
                     // The row would else cut it to one line.
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 100)
+            .frame(width: 92)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
