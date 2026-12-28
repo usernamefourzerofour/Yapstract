@@ -220,6 +220,8 @@ struct BubbleRow: View {
                 PlayButton(item: item, size: 34)
             }
         }
+        // Else a list can squeeze a line out of the title, and leave its height as a gap below the bubble.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.bubble, in: Bubble(pointsLeft: pointsLeft, scale: 0.8))

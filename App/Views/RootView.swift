@@ -154,8 +154,8 @@ private struct BubbleRows: View {
         ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
             NavigationLink(value: episode) { FeedRow(episode: episode, pointsLeft: index.isMultiple(of: 2)) }
                 .navigationLinkIndicatorVisibility(.hidden)
-                // The tail already keeps the bubbles apart.
-                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                // With the tail's height this makes 33 points between the bubbles.
+                .listRowInsets(EdgeInsets(top: 8.5, leading: 16, bottom: 8.5, trailing: 16))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .episodeActions(episode, isInFeed: isInFeed)
@@ -206,6 +206,8 @@ struct FeedRow: View {
                     .background(Theme.button, in: .circle)
             }
         }
+        // Else a list can squeeze a line out of the title, and leave its height as a gap below the bubble.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.bubble, in: Bubble(pointsLeft: pointsLeft))
