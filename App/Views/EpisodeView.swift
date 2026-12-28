@@ -66,11 +66,7 @@ struct EpisodeView: View {
     private var details: Text {
         let date = Text(episode.published, format: .dateTime.day().month(.wide).year())
         guard let duration = episode.duration else { return date }
-        return Text("\(date) · \(length(duration))")
-    }
-
-    private func length(_ seconds: TimeInterval) -> String {
-        Duration.seconds(max(60, seconds)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+        return Text("\(date) · \(TimeText.length(duration))")
     }
 
     private var playButton: some View {
@@ -83,7 +79,7 @@ struct EpisodeView: View {
                 if isPlaying {
                     Text("Pause")
                 } else if episode.position > 0, let duration = episode.duration {
-                    let left = length(duration - episode.position)
+                    let left = TimeText.length(duration - episode.position)
                     ViewThatFits(in: .horizontal) {
                         Text("\(left) left")
                         Text(left)

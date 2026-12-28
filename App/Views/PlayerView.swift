@@ -7,17 +7,54 @@ struct MiniPlayer: View {
     @State private var player = Player.shared
 
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
             Button(action: open) {
-                Text(player.episode?.title ?? "").font(.yap(.subheadline, .bold)).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect)
+                HStack(spacing: 10) {
+                    Artwork(url: player.episode?.podcast?.artworkURL, size: 32)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(player.episode?.title ?? "").font(.yap(.subheadline, .bold)).lineLimit(1)
+                        MiniProgress()
+                    }
+                    MiniTimeLeft()
+                }
+                .contentShape(.rect)
             }
             .accessibilityHint("Opens the player")
             PlayButton().font(.title3)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal)
+        .padding(.leading, 10).padding(.trailing)
+    }
+}
+
+// Views of their own, so that only they are drawn again as the time passes.
+
+private struct MiniProgress: View {
+    @State private var player = Player.shared
+
+    var body: some View {
+        let part = player.duration > 0 ? min(max(player.time / player.duration, 0), 1) : 0
+        Capsule().fill(.primary.opacity(0.2))
+            .overlay {
+                GeometryReader { area in
+                    Rectangle().fill(Theme.tongue).frame(width: area.size.width * part)
+                }
+            }
+            .clipShape(.capsule)
+            .frame(height: 4)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct MiniTimeLeft: View {
+    @State private var player = Player.shared
+
+    var body: some View {
+        if player.duration > 0 {
+            let left = TimeText.length(player.duration - player.time)
+            Text(left).font(.yap(.footnote, .bold)).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                .accessibilityLabel("\(left) left")
+        }
     }
 }
 
