@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import WatchKit
 import YapstractCore
@@ -37,12 +38,17 @@ private struct MiniPlayerRoom: ViewModifier {
     }
 }
 
-private struct PlayButton: View {
+struct PlayButton: View {
     @Environment(WatchPlayer.self) private var player
+    /// The episode in the player when nil.
+    var item: WatchState.Item?
     let size: CGFloat
 
     var body: some View {
-        Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") { player.toggle() }
+        let isPlaying = item.map { player.isPlaying($0.id) } ?? player.isPlaying
+        Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") {
+            if let item { player.toggle(item) } else { player.toggle() }
+        }
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
             .font(.system(size: size * 0.42))
@@ -57,13 +63,14 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(PhoneLink.self) private var phone
     @Environment(WatchPlayer.self) private var player
+    @State private var path = NavigationPath()
     /// Set while a finger is on the timeline.
     @State private var target: TimeInterval?
     /// The 40 and 41 mm watches only have room for the title.
     private let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(spacing: 2) {
                 HStack(spacing: 8) {
                     if !isSmall { Artwork(url: player.item?.artworkURL, size: 38) }
@@ -86,29 +93,23 @@ struct PlayerView: View {
                 }
                 .font(.title3)
                 Spacer(minLength: 0)
-                HStack {
-                    NavigationLink { EpisodesPage(page: .queue) } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "text.line.first.and.arrowtriangle.forward")
-                            if let count = phone.state.queue?.count, count > 0 { Text(count, format: .number).monospacedDigit() }
-                        }
-                        .font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun)
-                        .frame(minWidth: 44, minHeight: 30)
-                        .contentShape(.rect)
+                NavigationLink { EpisodesPage(page: .queue) } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "text.line.first.and.arrowtriangle.forward")
+                        if let count = phone.state.queue?.count, count > 0 { Text(count, format: .number).monospacedDigit() }
                     }
-                    .accessibilityLabel("Up next")
-                    Spacer()
-                    // The system draws it 40 points large, whatever the frame.
-                    VolumeControl().scaleEffect(0.7).frame(width: 44, height: 30)
+                    .font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun)
+                    .frame(minWidth: 44, minHeight: 30)
+                    .contentShape(.rect)
                 }
-                // Clear of the screen's round corners.
-                .padding(.horizontal, 14)
+                .accessibilityLabel("Up next")
             }
+            .overlay(alignment: .topTrailing) { VolumeControl() }
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
             .padding(.horizontal, 4).padding(.bottom, 4)
             .ignoresSafeArea(edges: .bottom)
-            .navigationDestination(for: WatchState.Item.self) { EpisodeView(id: $0.id, fallback: $0) }
+            .episodeDestinations($path)
         }
         // The system fills the close button with the tint.
         .tint(Theme.track)
@@ -149,19 +150,45 @@ struct PlayerView: View {
     }
 }
 
-/// The system's volume level. It has the Digital Crown for as long as it is on the screen.
+/// Changes the volume with the Digital Crown for as long as it is on the screen, and shows the level next to the
+/// crown while it changes. An app cannot show the system's own bar, only a ring that is always there, so that one is hidden.
 private struct VolumeControl: View {
     @State private var control = WKInterfaceVolumeControl(origin: .local)
+    @State private var volume: Float = 0
+    @State private var isShown = false
 
     var body: some View {
-        Representable(control: control).task {
-            control.setTintColor(UIColor(Theme.sun))
-            while !Task.isCancelled {
-                // Taps elsewhere take the crown away.
-                control.focus()
-                try? await Task.sleep(for: .seconds(1))
+        Representable(control: control)
+            // Not quite 0, as the system could then take the crown from it.
+            .opacity(0.02)
+            .allowsHitTesting(false)
+            .frame(width: 8, height: 48)
+            .overlay {
+                Capsule().fill(Theme.track).overlay(alignment: .bottom) {
+                    Capsule().fill(.green).frame(height: 48 * CGFloat(volume))
+                }
+                .clipShape(.capsule)
+                .opacity(isShown ? 1 : 0)
+                .animation(.easeOut(duration: 0.2), value: isShown)
             }
-        }
+            .task {
+                while !Task.isCancelled {
+                    // Taps elsewhere take the crown away.
+                    control.focus()
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            .task {
+                // The first value is the level now, not a change.
+                for await new in AVAudioSession.sharedInstance().publisher(for: \.outputVolume).dropFirst().values {
+                    volume = new
+                    isShown = true
+                }
+            }
+            .task(id: volume) {
+                guard isShown, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+                isShown = false
+            }
     }
 
     private struct Representable: WKInterfaceObjectRepresentable {

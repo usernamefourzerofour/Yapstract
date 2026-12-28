@@ -51,7 +51,7 @@ final class WatchPlayer {
         if item?.id != new.id {
             savePosition()
             item = new
-            if PhoneLink.shared.isQueued(new.id) { PhoneLink.shared.setQueued(false, id: new.id) }
+            if PhoneLink.shared.isQueued(new.id) { PhoneLink.shared.setQueued(false, new) }
             duration = 0
             time = start ?? PhoneLink.shared.position(of: new)
             let audio = AVPlayerItem(url: url)
@@ -91,6 +91,11 @@ final class WatchPlayer {
     }
 
     func toggle() { isPlaying ? pause() : play() }
+
+    func isPlaying(_ id: String) -> Bool { isPlaying && item?.id == id }
+
+    /// Pauses the episode if it is the one playing, else plays it.
+    func toggle(_ other: WatchState.Item) { isPlaying(other.id) ? pause() : play(other) }
 
     func skip(_ seconds: TimeInterval) { seek(to: time + seconds) }
 

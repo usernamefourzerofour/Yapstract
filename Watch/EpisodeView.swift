@@ -7,6 +7,7 @@ struct EpisodeView: View {
     @Environment(WatchDownloads.self) private var downloads
     let id: String
     let fallback: WatchState.Item
+    let openPodcast: () -> Void
 
     /// The latest version, so a summary that arrives while the page is open shows up.
     private var item: WatchState.Item {
@@ -38,10 +39,16 @@ struct EpisodeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(item.title).font(.yap(.title3, .black))
+            HStack(alignment: .top, spacing: 8) {
+                Text(item.title).font(.yap(.title3, .black))
+                Spacer(minLength: 0)
+                Button(action: openPodcast) { Artwork(url: item.artworkURL, size: 44) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.podcast)
+            }
             item.details.font(.yap(.footnote))
             Button {
-                if player.item?.id == id { player.toggle() } else { player.play(item) }
+                player.toggle(item)
             } label: {
                 HStack {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
@@ -60,7 +67,7 @@ struct EpisodeView: View {
         .listRowBackground(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.sun))
     }
 
-    private var isPlaying: Bool { player.item?.id == id && player.isPlaying }
+    private var isPlaying: Bool { player.isPlaying(id) }
 
     private var playTitle: String {
         if isPlaying { return "Pause" }
@@ -95,10 +102,10 @@ struct EpisodeView: View {
         let isQueued = phone.isQueued(id)
         let isSaved = phone.isSaved(id)
         Button(isQueued ? "Remove from queue" : "Add to queue", systemImage: isQueued ? "text.badge.minus" : "text.badge.plus") {
-            phone.setQueued(!isQueued, id: id)
+            phone.setQueued(!isQueued, item)
         }
         Button(isSaved ? "Remove from saved" : "Save", systemImage: isSaved ? "bookmark.slash" : "bookmark") {
-            phone.setSaved(!isSaved, id: id)
+            phone.setSaved(!isSaved, item)
         }
         if let download = downloads.download(of: id) {
             Button(role: .destructive) {

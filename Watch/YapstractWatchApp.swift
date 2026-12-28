@@ -32,7 +32,7 @@ struct RootView: View {
         NavigationStack(path: $path) {
             FeedView { path.append($0) }
                 .navigationDestination(for: Page.self) { EpisodesPage(page: $0) }
-                .navigationDestination(for: WatchState.Item.self) { EpisodeView(id: $0.id, fallback: $0) }
+                .episodeDestinations($path)
         }
         .overlay(alignment: .bottom) {
             if player.item != nil { MiniPlayer { showsPlayer = true }.ignoresSafeArea(edges: .bottom) }
@@ -122,6 +122,49 @@ struct EpisodesPage: View {
     }
 }
 
+/// Opens the page of the podcast that the episode is from.
+struct PodcastLink: Hashable {
+    let episode: WatchState.Item
+}
+
+extension View {
+    func episodeDestinations(_ path: Binding<NavigationPath>) -> some View {
+        navigationDestination(for: WatchState.Item.self) { item in
+            EpisodeView(id: item.id, fallback: item) { path.wrappedValue.append(PodcastLink(episode: item)) }
+        }
+        .navigationDestination(for: PodcastLink.self) { PodcastPage(episode: $0.episode) }
+    }
+}
+
+/// A podcast with its latest episodes.
+struct PodcastPage: View {
+    @Environment(PhoneLink.self) private var phone
+    @Environment(WatchDownloads.self) private var downloads
+    let episode: WatchState.Item
+    /// From the iPhone. Until it answers, the page has the episodes that the watch knows.
+    @State private var latest: [WatchState.Item]?
+
+    var body: some View {
+        List {
+            HStack(spacing: 10) {
+                Artwork(url: episode.artworkURL, size: 56)
+                Text(episode.podcast).font(.yap(.headline, .black)).lineLimit(3)
+            }
+            .listRowBackground(Color.clear)
+            BubbleRows(items: items)
+        }
+        .roomForMiniPlayer()
+        // Again after every change, so the page follows what is played and saved.
+        .task(id: phone.state) { latest = await phone.episodes(ofPodcastWith: episode.id) ?? latest }
+    }
+
+    private var items: [WatchState.Item] {
+        (latest ?? WatchState(items: phone.state.episodes(of: episode.podcast) + downloads.downloads.map(\.item) + [episode])
+            .episodes(of: episode.podcast))
+            .filter { !phone.finished.contains($0.id) }
+    }
+}
+
 /// Episodes as speech bubbles that point to the left and the right in turn, like a conversation.
 struct BubbleRows: View {
     @Environment(PhoneLink.self) private var phone
@@ -133,7 +176,7 @@ struct BubbleRows: View {
             let item = item.overview == nil ? phone.state.item(item.id) ?? item : item
             NavigationLink(value: item) { BubbleRow(item: item, pointsLeft: index.isMultiple(of: 2)) }
                 .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
                 .listRowBackground(Color.clear)
                 .modifier(EpisodeActions(item: item))
         }
@@ -142,7 +185,6 @@ struct BubbleRows: View {
 
 struct BubbleRow: View {
     @Environment(PhoneLink.self) private var phone
-    @Environment(WatchPlayer.self) private var player
     @Environment(WatchDownloads.self) private var downloads
     let item: WatchState.Item
     let pointsLeft: Bool
@@ -171,19 +213,13 @@ struct BubbleRow: View {
                     details.font(.yap(.caption)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
-                Button("Play", systemImage: "play.fill") { player.play(item) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.sun, in: .circle)
+                PlayButton(item: item, size: 34)
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.bubble, in: Bubble(pointsLeft: pointsLeft, scale: 0.6))
-        .padding(.bottom, Bubble.tail * 0.6)
+        .background(Theme.bubble, in: Bubble(pointsLeft: pointsLeft, scale: 0.8))
+        .padding(.bottom, Bubble.tail * 0.8)
     }
 
     private func mark(_ image: String, _ label: String) -> some View {
@@ -211,11 +247,11 @@ private struct EpisodeActions: ViewModifier {
         content
             .swipeActions(edge: .leading) {
                 Button(isQueued ? "Remove from queue" : "Queue", systemImage: isQueued ? "text.badge.minus" : "text.badge.plus") {
-                    phone.setQueued(!isQueued, id: item.id)
+                    phone.setQueued(!isQueued, item)
                 }
                 .tint(Theme.tongue)
                 Button(isSaved ? "Remove from saved" : "Save", systemImage: isSaved ? "bookmark.slash" : "bookmark") {
-                    phone.setSaved(!isSaved, id: item.id)
+                    phone.setSaved(!isSaved, item)
                 }
                 .tint(Theme.track)
             }

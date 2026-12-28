@@ -9,6 +9,8 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     @MainActor static let shared = PhoneLink()
 
     @MainActor private(set) var state = WatchState()
+    /// Played on this watch since the app started.
+    @MainActor private(set) var finished: Set<String> = []
 
     override init() {
         super.init()
@@ -26,7 +28,13 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     @MainActor func report(_ command: WatchCommand, for id: String) {
         guard let data = try? JSONEncoder().encode(command) else { return }
         var heard = heard
-        if case .progress(_, let position) = command { heard[id] = position } else { heard[id] = nil }
+        if case .progress(_, let position) = command {
+            heard[id] = position
+            finished.remove(id)
+        } else {
+            heard[id] = nil
+            finished.insert(id)
+        }
         self.heard = heard
         state.apply(command)
         transfer(data, replacing: id)
@@ -34,20 +42,29 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
 
     @MainActor func isQueued(_ id: String) -> Bool { state.queue?.contains { $0.id == id } == true }
 
-    @MainActor func setQueued(_ isQueued: Bool, id: String) {
-        change(isQueued ? .queue(id: id) : .unqueue(id: id), replacing: "queue " + id)
+    @MainActor func setQueued(_ isQueued: Bool, _ item: WatchState.Item) {
+        change(isQueued ? .queue(id: item.id) : .unqueue(id: item.id), item, replacing: "queue " + item.id)
     }
 
     @MainActor func isSaved(_ id: String) -> Bool { state.saved?.contains { $0.id == id } == true }
 
-    @MainActor func setSaved(_ isSaved: Bool, id: String) {
-        change(isSaved ? .save(id: id) : .unsave(id: id), replacing: "saved " + id)
+    @MainActor func setSaved(_ isSaved: Bool, _ item: WatchState.Item) {
+        change(isSaved ? .save(id: item.id) : .unsave(id: item.id), item, replacing: "saved " + item.id)
     }
 
-    @MainActor private func change(_ command: WatchCommand, replacing key: String) {
+    @MainActor private func change(_ command: WatchCommand, _ item: WatchState.Item, replacing key: String) {
         guard let data = try? JSONEncoder().encode(command) else { return }
-        state.apply(command)
+        state.apply(command, to: item)
         transfer(data, replacing: key)
+    }
+
+    /// The podcast's latest episodes from the iPhone, or nil when it is away.
+    nonisolated func episodes(ofPodcastWith id: String) async -> [WatchState.Item]? {
+        let data: Data? = await withCheckedContinuation { answer in
+            WCSession.default.sendMessage(["podcastOf": id]) { answer.resume(returning: $0["state"] as? Data) }
+                errorHandler: { _ in answer.resume(returning: nil) }
+        }
+        return data.flatMap { try? JSONDecoder().decode(WatchState.self, from: $0) }?.items
     }
 
     /// A newer report takes the place of an older one with the same key that has not left the watch yet.

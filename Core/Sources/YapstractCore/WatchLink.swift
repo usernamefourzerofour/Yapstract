@@ -67,17 +67,25 @@ public struct WatchState: Codable, Equatable, Sendable {
         return found.first { $0.longText != nil } ?? found.first { $0.overview != nil } ?? found.first
     }
 
-    /// Shows a change made on the watch at once, before the iPhone has answered.
-    public mutating func apply(_ command: WatchCommand) {
+    /// The episodes here that are from this podcast, newest first.
+    public func episodes(of podcast: String) -> [Item] {
+        var seen = Set<String>()
+        return (items + [nowPlaying].compactMap { $0 } + (saved ?? []) + (queue ?? []))
+            .filter { $0.podcast == podcast && seen.insert($0.id).inserted }
+            .sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }
+    }
+
+    /// Shows a change made on the watch at once, before the iPhone has answered. `new` is the episode, in case none of the lists has it.
+    public mutating func apply(_ command: WatchCommand, to new: Item? = nil) {
         var queue = queue ?? []
         var saved = saved ?? []
         switch command {
         case .queue(let id):
-            guard !queue.contains(where: { $0.id == id }), let item = item(id) else { return }
+            guard !queue.contains(where: { $0.id == id }), let item = item(id) ?? new else { return }
             queue.append(item)
         case .unqueue(let id): queue.removeAll { $0.id == id }
         case .save(let id):
-            guard !saved.contains(where: { $0.id == id }), let item = item(id) else { return }
+            guard !saved.contains(where: { $0.id == id }), let item = item(id) ?? new else { return }
             saved.insert(item, at: 0)
         case .unsave(let id): saved.removeAll { $0.id == id }
         case .finished(let id):

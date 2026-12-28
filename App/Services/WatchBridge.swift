@@ -68,6 +68,13 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
                                longText: summary?.details)
     }
 
+    /// For the podcast's page on the watch.
+    @MainActor private static func latestEpisodes(ofPodcastWith id: String) -> Data {
+        let episodes = (Library.shared.episode(id: id)?.podcast?.episodes ?? []).filter { !$0.isPlayed && !$0.isHidden }
+            .sorted { $0.published > $1.published }.prefix(20)
+        return (try? WatchState(items: episodes.map(item)).encoded()) ?? Data()
+    }
+
     @MainActor private func perform(_ command: WatchCommand) {
         switch command {
         case .pause: Player.shared.pause()
@@ -96,8 +103,12 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         Task { @MainActor in
-            receive(message)
-            replyHandler([:])
+            if let id = message["podcastOf"] as? String {
+                replyHandler(["state": Self.latestEpisodes(ofPodcastWith: id)])
+            } else {
+                receive(message)
+                replyHandler([:])
+            }
         }
     }
 

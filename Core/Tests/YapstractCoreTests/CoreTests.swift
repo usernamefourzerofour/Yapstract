@@ -383,6 +383,17 @@ private let sample = """
         #expect(state.items.first?.audioURL == nil && state.rate == nil)
     }
 
+    @Test func podcastPageOnTheWatch() {
+        let item = { (id: String, podcast: String, day: Double) in
+            WatchState.Item(id: id, title: id, podcast: podcast, status: "", overview: nil, keyPoints: [], published: Date(timeIntervalSince1970: day))
+        }
+        var state = WatchState(items: [item("a", "P", 1), item("b", "Q", 2)], saved: [item("c", "P", 3), item("a", "P", 1)])
+        #expect(state.episodes(of: "P").map(\.id) == ["c", "a"])
+        // An episode that only the podcast's page has can be saved too.
+        state.apply(.save(id: "d"), to: item("d", "P", 0))
+        #expect(state.saved?.map(\.id) == ["d", "c", "a"])
+    }
+
     @Test func countOfSavedFollowsChangesOnTheWatch() {
         let item = { (id: String) in WatchState.Item(id: id, title: id, podcast: "P", status: "", overview: nil, keyPoints: []) }
         var state = WatchState(items: [item("a")], saved: [item("b")], savedCount: 30)
