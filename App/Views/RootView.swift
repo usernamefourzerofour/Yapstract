@@ -9,14 +9,14 @@ struct RootView: View {
     var body: some View {
         TabView {
             Tab("Feed", systemImage: "list.bullet") {
-                NavigationStack { FeedView().episodeDestinations() }
+                EpisodeStack { FeedView() }
             }
             Tab("Saved", systemImage: "bookmark") {
-                NavigationStack { SavedView().episodeDestinations() }
+                EpisodeStack { SavedView() }
             }
             .badge(saved.count)
             Tab("Podcasts", systemImage: "square.stack") {
-                NavigationStack { PodcastsView().episodeDestinations() }
+                EpisodeStack { PodcastsView() }
             }
         }
         .modifier(MiniPlayerAccessory())
@@ -39,10 +39,17 @@ private struct MiniPlayerAccessory: ViewModifier {
     }
 }
 
-extension View {
-    func episodeDestinations() -> some View {
-        navigationDestination(for: Episode.self) { EpisodeView(episode: $0) }
-            .navigationDestination(for: Podcast.self) { PodcastView(podcast: $0) }
+/// A tab's pages. They all go on one path, so that they open on top of each other.
+private struct EpisodeStack<Content: View>: View {
+    @State private var path = NavigationPath()
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            content
+                .navigationDestination(for: Episode.self) { EpisodeView(episode: $0) { path.append($0) } }
+                .navigationDestination(for: Podcast.self) { PodcastView(podcast: $0) }
+        }
     }
 }
 

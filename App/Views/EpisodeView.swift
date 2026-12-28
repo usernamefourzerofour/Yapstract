@@ -3,11 +3,11 @@ import SwiftUI
 
 struct EpisodeView: View {
     let episode: Episode
+    let open: (Podcast) -> Void
     @State private var search = ""
     @State private var transcript: Transcript?
     @State private var chapters: [Chapter] = []
     @State private var notes: AttributedString?
-    @State private var showsPodcast = false
 
     var body: some View {
         List {
@@ -28,9 +28,6 @@ struct EpisodeView: View {
         }
         .navigationTitle(episode.podcast?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $showsPodcast) {
-            if let podcast = episode.podcast { PodcastView(podcast: podcast) }
-        }
         .page()
         .modifier(TranscriptSearch(isActive: transcript != nil, text: $search))
         .task(id: [episode.notes.hashValue, episode.noteLinksData.hashValue]) { notes = linkedNotes }
@@ -82,10 +79,12 @@ struct EpisodeView: View {
 
     /// The podcast's picture and name, which open its page.
     private func podcastButton(_ podcast: Podcast) -> some View {
-        Button { showsPodcast = true } label: {
+        Button { open(podcast) } label: {
             VStack(spacing: 6) {
                 Artwork(url: podcast.artworkURL, size: 84)
                 Text(podcast.title).font(.yap(.footnote, .bold)).lineLimit(2).multilineTextAlignment(.center)
+                    // The row would else cut it to one line.
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 100)
             .contentShape(.rect)
