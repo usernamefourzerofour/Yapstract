@@ -7,6 +7,7 @@ struct EpisodeView: View {
     @State private var transcript: Transcript?
     @State private var chapters: [Chapter] = []
     @State private var notes: AttributedString?
+    @State private var showsPodcast = false
 
     var body: some View {
         List {
@@ -27,6 +28,9 @@ struct EpisodeView: View {
         }
         .navigationTitle(episode.podcast?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showsPodcast) {
+            if let podcast = episode.podcast { PodcastView(podcast: podcast) }
+        }
         .page()
         .modifier(TranscriptSearch(isActive: transcript != nil, text: $search))
         .task(id: [episode.notes.hashValue, episode.noteLinksData.hashValue]) { notes = linkedNotes }
@@ -42,27 +46,50 @@ struct EpisodeView: View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(episode.title).font(.yap(.title, .black))
-                Text(episode.published, format: .dateTime.day().month(.wide).year()).font(.yap(.subheadline))
-                Button {
-                    Player.shared.play(episode)
-                } label: {
-                    HStack {
-                        Image(systemName: "play.fill")
-                        Text(episode.position > 0 ? "Continue at \(TimeText.clock(episode.position))" : "Play")
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(episode.published, format: .dateTime.day().month(.wide).year()).font(.yap(.subheadline))
+                        playButton
                     }
+                    Spacer(minLength: 0)
+                    if let podcast = episode.podcast { podcastButton(podcast) }
                 }
-                .buttonStyle(.plain)
-                .font(.yap(.body, .heavy))
-                .foregroundStyle(Theme.sun)
-                .padding(.horizontal, 22).frame(minHeight: 50)
-                .background(Theme.ink, in: .capsule)
-                .padding(.top, 6)
             }
             .padding(.vertical, 8)
             .foregroundStyle(Theme.ink)
         }
         .listRowBackground(Theme.sun)
         .listRowSeparator(.hidden)
+    }
+
+    private var playButton: some View {
+        Button {
+            Player.shared.play(episode)
+        } label: {
+            HStack {
+                Image(systemName: "play.fill")
+                Text(episode.position > 0 ? "Continue at \(TimeText.clock(episode.position))" : "Play")
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .buttonStyle(.plain)
+        .font(.yap(.body, .heavy))
+        .foregroundStyle(Theme.sun)
+        .padding(.horizontal, 22).frame(minHeight: 50)
+        .background(Theme.ink, in: .capsule)
+    }
+
+    /// The podcast's picture and name, which open its page.
+    private func podcastButton(_ podcast: Podcast) -> some View {
+        Button { showsPodcast = true } label: {
+            VStack(spacing: 6) {
+                Artwork(url: podcast.artworkURL, size: 84)
+                Text(podcast.title).font(.yap(.footnote, .bold)).lineLimit(2).multilineTextAlignment(.center)
+            }
+            .frame(width: 100)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     /// The podcast's language, when the summary is in another one. Older summaries are always in English.
