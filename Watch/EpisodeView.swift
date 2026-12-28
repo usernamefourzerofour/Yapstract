@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 import YapstractCore
 
 struct EpisodeView: View {
@@ -8,6 +9,8 @@ struct EpisodeView: View {
     let id: String
     let fallback: WatchState.Item
     let openPodcast: () -> Void
+    /// On the 40 and 41 mm watches a large picture would break the words of the title.
+    private let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
 
     /// The latest version, so a summary that arrives while the page is open shows up.
     private var item: WatchState.Item {
@@ -42,7 +45,7 @@ struct EpisodeView: View {
             HStack(alignment: .top, spacing: 8) {
                 Text(item.title).font(.yap(.title3, .black))
                 Spacer(minLength: 0)
-                Button(action: openPodcast) { Artwork(url: item.artworkURL, size: 44) }
+                Button(action: openPodcast) { Artwork(url: item.artworkURL, size: isSmall ? 30 : 44) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(item.podcast)
             }
