@@ -27,7 +27,19 @@ import YapstractCore
     /// The colours of text and symbols. The watch itself is always dark.
     func followsPhone() -> some View { environment(\.colorScheme, Theme.isLight ? .light : .dark) }
 
-    func page(_ color: Color) -> some View { containerBackground(color, for: .navigation) }
+    /// The clock is always white and the title yellow, so the top stays dark in the light look too.
+    func page(_ color: Color) -> some View {
+        overlay {
+            if Theme.isLight {
+                GeometryReader { area in
+                    Theme.ink.frame(height: area.safeAreaInsets.top).offset(y: -area.safeAreaInsets.top)
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .toolbarColorScheme(Theme.isLight ? .dark : nil, for: .navigationBar)
+        .containerBackground(color, for: .navigation)
+    }
 }
 
 extension Font {

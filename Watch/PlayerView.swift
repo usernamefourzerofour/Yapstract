@@ -113,7 +113,7 @@ struct PlayerView: View {
             .episodeDestinations($path)
         }
         // The system fills the close button with the tint.
-        .tint(Theme.track)
+        .tint(Theme.brown)
         .followsPhone()
         .onChange(of: player.item == nil) { _, ended in if ended { dismiss() } }
     }
