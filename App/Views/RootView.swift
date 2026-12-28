@@ -293,15 +293,31 @@ extension View {
 struct Artwork: View {
     let url: URL?
     let size: CGFloat
+    @Environment(\.displayScale) private var displayScale
+    @State private var loaded: (request: ArtworkRequest, image: CGImage)?
+
+    private static let cache = ArtworkCache<CGImage> { await ArtworkLoader.shared.load($0) }
 
     var body: some View {
-        AsyncImage(url: url) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            Rectangle().fill(.quaternary).overlay { Image(systemName: "headphones").foregroundStyle(.secondary) }
+        // Feed, queue and podcast rows share one thumbnail. The player gets a larger one.
+        let pixels = Int((max(size, 56) * displayScale).rounded(.up))
+        let request = url.map { ArtworkRequest(url: $0, pixels: pixels) }
+        let image = request.flatMap { loaded?.request == $0 ? loaded?.image : Self.cache.cachedImage(for: $0) }
+        let missing = image == nil ? request : nil
+        ZStack {
+            if let image {
+                Image(decorative: image, scale: displayScale).resizable().scaledToFill()
+            } else {
+                Rectangle().fill(.quaternary).overlay { Image(systemName: "headphones").foregroundStyle(.secondary) }
+            }
         }
         .frame(width: size, height: size)
         .clipShape(.rect(cornerRadius: size / 7))
         .accessibilityHidden(true)
+        .task(id: missing) {
+            guard let missing, let result = await Self.cache.image(for: missing), !Task.isCancelled else { return }
+            loaded = (missing, result)
+        }
+        .onDisappear { if loaded != nil { loaded = nil } }
     }
 }

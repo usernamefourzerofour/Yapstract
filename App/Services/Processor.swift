@@ -132,10 +132,12 @@ final class Processor {
     }
 
     private func report(_ value: Double, on id: String, in stage: Episode.Stage) {
-        // A late report from the previous step must not count for the next one.
-        guard Library.shared.episode(id: id)?.stage == stage, value.isFinite else { return }
+        guard value.isFinite else { return }
         let percent = (min(max(value, 0), 1) * 100).rounded(.down) / 100
-        if percent > progress[id] ?? -1 { progress[id] = percent }
+        // Most streaming updates leave the displayed percentage unchanged. Only fetch
+        // the episode when it advances, and ignore late reports from the previous step.
+        guard percent > (progress[id] ?? -1), Library.shared.episode(id: id)?.stage == stage else { return }
+        progress[id] = percent
     }
 
     /// Does one step. After the transcription the episode waits again, for its summary.

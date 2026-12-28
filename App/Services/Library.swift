@@ -167,11 +167,13 @@ final class Library {
         for podcast in allPodcasts() {
             guard !Task.isCancelled else { break }
             guard let feed = try? await Self.fetch(podcast.feedURL), !podcast.isDeleted, podcast.modelContext != nil else { continue }
-            podcast.artworkURL = feed.artworkURL ?? podcast.artworkURL
-            let latest = podcast.episodes.map(\.published).max() ?? .distantPast
+            if let artwork = feed.artworkURL, artwork != podcast.artworkURL { podcast.artworkURL = artwork }
+            let latest = podcast.isFavorite && savesFavourites ? (podcast.episodes.lazy.map(\.published).max() ?? .distantPast) : nil
             let new = merge(feed, into: podcast).sorted { $0.published > $1.published }
             // Older ones can turn up as well, when a podcast changes its feed.
-            if podcast.isFavorite, savesFavourites { new.filter { $0.published > latest }.forEach { $0.isSaved = true } }
+            if let latest {
+                for episode in new.prefix(while: { $0.published > latest }) { episode.isSaved = true }
+            }
             new.prefix(automaticDownloads).forEach { download($0, automatic: true) }
         }
         save()

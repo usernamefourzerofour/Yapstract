@@ -12,13 +12,19 @@ struct PodcastsView: View {
 
     private var sorted: [Podcast] {
         let search = search.trimmingCharacters(in: .whitespaces)
-        let found = search.isEmpty ? podcasts : podcasts.filter {
-            $0.title.localizedStandardContains(search) || $0.author.localizedStandardContains(search)
+        // The query already puts each group in title order.
+        var favourites: [Podcast] = []
+        var others: [Podcast] = []
+        for podcast in podcasts {
+            guard search.isEmpty || podcast.title.localizedStandardContains(search)
+                || podcast.author.localizedStandardContains(search) else { continue }
+            if podcast.isFavorite { favourites.append(podcast) } else { others.append(podcast) }
         }
-        return found.filter(\.isFavorite) + found.filter { !$0.isFavorite }
+        return favourites + others
     }
 
     var body: some View {
+        let visible = sorted
         List {
             if !library.pending.isEmpty, search.isEmpty {
                 Section {
@@ -32,22 +38,12 @@ struct PodcastsView: View {
                 }
                 .listRowBackground(Theme.bubble)
             }
-            ForEach(sorted) { podcast in
-                NavigationLink(value: podcast) {
-                    HStack(spacing: 12) {
-                        Artwork(url: podcast.artworkURL, size: 56)
-                        VStack(alignment: .leading) {
-                            Text(podcast.title).font(.yap(.headline, .bold)).lineLimit(2)
-                            Text(podcast.author).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer()
-                        FavoriteButton(podcast: podcast).buttonStyle(.borderless)
+            ForEach(visible) { podcast in
+                NavigationLink(value: podcast) { PodcastRow(podcast: podcast) }
+                    .listRowBackground(Color.clear)
+                    .swipeActions {
+                        Button("Unsubscribe", systemImage: "trash") { toRemove = podcast }.tint(.red)
                     }
-                }
-                .listRowBackground(Color.clear)
-                .swipeActions {
-                    Button("Unsubscribe", systemImage: "trash") { toRemove = podcast }.tint(.red)
-                }
             }
         }
         .listStyle(.plain)
@@ -59,7 +55,7 @@ struct PodcastsView: View {
         .overlay {
             if podcasts.isEmpty, library.pending.isEmpty {
                 ContentUnavailableView("No podcasts yet", systemImage: "square.stack", description: Text("Tap + to add some."))
-            } else if sorted.isEmpty, !search.isEmpty {
+            } else if visible.isEmpty, !search.isEmpty {
                 ContentUnavailableView.search(text: search)
             }
         }
@@ -69,6 +65,22 @@ struct PodcastsView: View {
             Button("Unsubscribe", role: .destructive) { Library.shared.unsubscribe(podcast) }
         } message: { _ in
             Text("Its downloads, transcripts and summaries are deleted.")
+        }
+    }
+}
+
+private struct PodcastRow: View {
+    let podcast: Podcast
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Artwork(url: podcast.artworkURL, size: 56)
+            VStack(alignment: .leading) {
+                Text(podcast.title).font(.yap(.headline, .bold)).lineLimit(2)
+                Text(podcast.author).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            FavoriteButton(podcast: podcast).buttonStyle(.borderless)
         }
     }
 }
