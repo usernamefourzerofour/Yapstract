@@ -51,9 +51,8 @@ private struct MiniTimeLeft: View {
 
     var body: some View {
         if player.duration > 0 {
-            let left = TimeText.length(player.duration - player.time)
-            Text(left).font(.yap(.footnote, .bold)).foregroundStyle(.secondary).monospacedDigit().fixedSize()
-                .accessibilityLabel("\(left) left")
+            Text("\(TimeText.length(player.duration - player.time)) left")
+                .font(.yap(.footnote, .bold)).foregroundStyle(.secondary).monospacedDigit().fixedSize()
         }
     }
 }
