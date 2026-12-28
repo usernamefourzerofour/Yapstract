@@ -109,7 +109,7 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 4).padding(.bottom, 4)
             .ignoresSafeArea(edges: .bottom)
-            .page()
+            .page(Theme.paper)
             .episodeDestinations($path)
         }
         // The system fills the close button with the tint.

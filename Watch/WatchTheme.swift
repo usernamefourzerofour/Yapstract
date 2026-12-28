@@ -23,11 +23,11 @@ import YapstractCore
     static var onAccent: Color { isLight ? sun : ink }
 }
 
-extension View {
+@MainActor extension View {
     /// The colours of text and symbols. The watch itself is always dark.
     func followsPhone() -> some View { environment(\.colorScheme, Theme.isLight ? .light : .dark) }
 
-    func page(_ color: Color = Theme.paper) -> some View { containerBackground(color, for: .navigation) }
+    func page(_ color: Color) -> some View { containerBackground(color, for: .navigation) }
 }
 
 extension Font {
