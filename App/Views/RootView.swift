@@ -189,7 +189,8 @@ struct FeedRow: View {
                     details.font(.yap(.footnote)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
-                Button("Play", systemImage: "play.fill") { Player.shared.play(episode) }
+                let isPlaying = Player.shared.isPlaying(episode)
+                Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") { Player.shared.toggle(episode) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.buttonLabel)

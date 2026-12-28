@@ -111,6 +111,11 @@ final class Player {
 
     func toggle() { isPlaying ? pause() : play() }
 
+    func isPlaying(_ other: Episode) -> Bool { isPlaying && episode?.id == other.id }
+
+    /// Pauses the episode if it is the one playing, else plays it.
+    func toggle(_ other: Episode) { isPlaying(other) ? pause() : play(other) }
+
     func skip(_ seconds: TimeInterval) { seek(to: time + seconds) }
 
     func seek(to target: TimeInterval) {

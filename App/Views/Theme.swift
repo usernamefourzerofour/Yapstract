@@ -10,8 +10,8 @@ enum Theme {
     static let feed = Color(light: 0xFFC91F, dark: 0x17130A)
     /// Behind every other page.
     static let paper = Color(light: 0xFFFBEF, dark: 0x17130A)
-    static let bubble = Color(light: 0xFFFFFF, dark: 0x2B2516)
-    static let track = Color(light: 0xEFE3BC, dark: 0x4A4027)
+    static let bubble = Color(light: 0xFFFFFF, dark: 0x423922)
+    static let track = Color(light: 0xEFE3BC, dark: 0x665836)
     /// The main buttons: black on light, yellow on dark.
     static let button = Color(light: 0x17130A, dark: 0xFFC91F)
     static let buttonLabel = Color(light: 0xFFC91F, dark: 0x17130A)

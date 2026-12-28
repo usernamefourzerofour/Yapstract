@@ -2,8 +2,8 @@ import ImageIO
 import SwiftUI
 import YapstractCore
 
-/// The iPhone app's look, in sizes for the watch, and light when the iPhone app is. In the dark, the bubbles are
-/// lighter than there, to stand out on the watch's black.
+/// The iPhone app's look, in sizes for the watch, and light when the iPhone app is. In the dark, the pages are
+/// black like the watch.
 @MainActor enum Theme {
     static let sun = Color(red: 1, green: 0.788, blue: 0.122)
     static let ink = Color(red: 0.09, green: 0.075, blue: 0.039)

@@ -63,12 +63,13 @@ struct EpisodeView: View {
     }
 
     private var playButton: some View {
-        Button {
-            Player.shared.play(episode)
+        let isPlaying = Player.shared.isPlaying(episode)
+        return Button {
+            Player.shared.toggle(episode)
         } label: {
             HStack {
-                Image(systemName: "play.fill")
-                Text(episode.position > 0 ? "Continue at \(TimeText.clock(episode.position))" : "Play")
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                Text(isPlaying ? "Pause" : episode.position > 0 ? "Continue at \(TimeText.clock(episode.position))" : "Play")
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
         }
