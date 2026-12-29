@@ -14,9 +14,11 @@ struct YapstractApp: App {
         .modelContainer(Library.shared.container)
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: Task { await Library.shared.refresh() }
+            case .active:
+                Processor.shared.start()
+                Task { await Library.shared.refresh() }
             case .background:
-                Processor.shared.scheduleBackgroundWork()
+                Processor.shared.enterBackground()
                 CloudBackup.shared.write()
             default: break
             }

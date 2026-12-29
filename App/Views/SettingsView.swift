@@ -115,11 +115,12 @@ struct SettingsView: View {
                 }
                 .listRowBackground(Theme.bubble)
                 Section {
+                    NavigationLink("Background work") { BackgroundLogView() }
                     NavigationLink("Benchmark") { BenchmarkView() }
                 } header: {
                     Text("Debug")
                 } footer: {
-                    Text("Measures how many episodes this iPhone should work on at once.")
+                    Text("Background work shows when iOS has let Yapstract work by itself. The benchmark measures how many episodes this iPhone should work on at once.")
                 }
                 .listRowBackground(Theme.bubble)
             }

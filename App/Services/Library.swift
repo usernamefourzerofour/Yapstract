@@ -158,27 +158,75 @@ final class Library {
         return true
     }
 
-    func refresh() async {
-        guard !isRefreshing else { return }
+    struct RefreshResult {
+        var checked = 0
+        var podcasts = 0
+        var new = 0
+    }
+
+    /// Looks for new episodes in several feeds at a time, the ones checked longest ago first. A check that is stopped
+    /// keeps what it has found, and the next one goes on with the rest.
+    @discardableResult
+    func refresh() async -> RefreshResult {
+        var result = RefreshResult()
+        guard !isRefreshing else {
+            // Waits for the one that runs, so iOS does not put the app to sleep in the middle of it.
+            while isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(500)) }
+            return result
+        }
         isRefreshing = true
         defer { isRefreshing = false }
         await addPending(pending)
         saveFirstOfFavourites()
-        for podcast in allPodcasts() {
-            guard !Task.isCancelled else { break }
-            guard let feed = try? await Self.fetch(podcast.feedURL), !podcast.isDeleted, podcast.modelContext != nil else { continue }
-            if let artwork = feed.artworkURL, artwork != podcast.artworkURL { podcast.artworkURL = artwork }
-            let latest = podcast.isFavorite && savesFavourites ? (podcast.episodes.lazy.map(\.published).max() ?? .distantPast) : nil
-            let new = merge(feed, into: podcast).sorted { $0.published > $1.published }
-            // Older ones can turn up as well, when a podcast changes its feed.
-            if let latest {
-                for episode in new.prefix(while: { $0.published > latest }) { episode.isSaved = true }
+        retryFailed()
+        let podcasts = BackgroundPlan.checkOrder(allPodcasts(), checked: \.checked)
+        result.podcasts = podcasts.count
+        let byURL = Dictionary(podcasts.map { ($0.feedURL, $0) }, uniquingKeysWith: { first, _ in first })
+        await withTaskGroup(of: (URL, ParsedFeed?).self) { group in
+            var waiting = podcasts.map(\.feedURL)[...]
+            func startNext() {
+                guard !Task.isCancelled, let url = waiting.popFirst() else { return }
+                group.addTask { (url, try? await Self.fetch(url)) }
             }
-            new.prefix(automaticDownloads).forEach { download($0, automatic: true) }
+            for _ in 0..<8 { startNext() }
+            while let (url, feed) = await group.next() {
+                if let podcast = byURL[url], !podcast.isDeleted, podcast.modelContext != nil {
+                    if let feed {
+                        result.new += update(podcast, with: feed)
+                        result.checked += 1
+                    }
+                    // Also a feed that does not answer, or it would be in the way of the others every time.
+                    if feed != nil || !Task.isCancelled { podcast.checked = .now }
+                }
+                startNext()
+            }
         }
         save()
         cleanUp()
         Processor.shared.start()
+        return result
+    }
+
+    /// Returns the number of new episodes.
+    private func update(_ podcast: Podcast, with feed: ParsedFeed) -> Int {
+        if let artwork = feed.artworkURL, artwork != podcast.artworkURL { podcast.artworkURL = artwork }
+        let latest = podcast.isFavorite && savesFavourites ? (podcast.episodes.lazy.map(\.published).max() ?? .distantPast) : nil
+        let new = merge(feed, into: podcast).sorted { $0.published > $1.published }
+        // Older ones can turn up as well, when a podcast changes its feed.
+        if let latest {
+            for episode in new.prefix(while: { $0.published > latest }) { episode.isSaved = true }
+        }
+        new.prefix(automaticDownloads).forEach { download($0, automatic: true) }
+        return new.count
+    }
+
+    /// Automatic work that failed, such as a download that lost its connection, gets a few more tries.
+    private func retryFailed() {
+        for episode in episodes(in: [.failed]) where episode.isAutomaticDownload && !episode.isPlayed && !episode.isHidden {
+            // Those from before build 24 have no date, and get one more try.
+            guard let date = episode.retryDate ?? (episode.failures == 0 ? .distantPast : nil), date <= .now else { continue }
+            download(episode, automatic: true)
+        }
     }
 
     private nonisolated static func fetch(_ url: URL) async throws -> ParsedFeed {
@@ -318,6 +366,7 @@ final class Library {
     /// Downloads if needed, then transcribes and summarises.
     func download(_ episode: Episode, automatic: Bool = false) {
         episode.isAutomaticDownload = automatic
+        if !automatic { episode.failures = 0 }
         if episode.localFile != nil || episode.transcriptData != nil {
             episode.stage = .waiting
             save()

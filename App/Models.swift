@@ -11,6 +11,8 @@ final class Podcast {
     /// Spoken language, as an identifier like "en" or "da-DK". From the feed; the user can correct it.
     var language: String
     var isFavorite = false
+    /// When the feed was last asked for new episodes.
+    var checked: Date?
     @Relationship(deleteRule: .cascade, inverse: \Episode.podcast) var episodes: [Episode] = []
 
     init(feedURL: URL, title: String, author: String, artworkURL: URL?, language: String) {
@@ -51,6 +53,9 @@ final class Episode {
     /// Started by the app, not by a tap. Such work may have to wait for Wi-Fi or the charger.
     var isAutomaticDownload = true
     var failure: String?
+    /// How often automatic work on the episode has failed, and when to try it again. Nil when that would not help.
+    var failures = 0
+    var retryDate: Date?
     @Attribute(.externalStorage) var transcriptData: Data?
     var summaryData: Data?
     /// Unfinished work, saved bit by bit so it goes on after an interruption.
@@ -126,6 +131,10 @@ final class Episode {
     func fail(_ error: Error) {
         stage = .failed
         failure = error.localizedDescription
+        failures += 1
+        // The language stays unsupported, and the model refuses again. A lost connection can be back.
+        let isFinal = if case SummaryError.refused = error { true } else { error is TranscriptionError }
+        retryDate = isFinal ? nil : BackgroundPlan.retry(after: failures, from: .now)
     }
 
     /// Known only while the episode is being transcribed or summarised.

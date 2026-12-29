@@ -1,6 +1,7 @@
 import BackgroundTasks
 import Foundation
 import Observation
+import UIKit
 import YapstractCore
 
 /// Turns downloaded episodes into transcripts and summaries: several at a time while the phone charges, else one.
@@ -10,6 +11,7 @@ final class Processor {
     static let shared = Processor()
     static let refreshID = "dk.erik.yapstract.refresh"
     static let processID = "dk.erik.yapstract.process"
+    static let chargingID = "dk.erik.yapstract.charging"
     static let continueID = "dk.erik.yapstract.continue"
 
     private let transcriber: any Transcriber = AppleTranscriber()
@@ -31,6 +33,12 @@ final class Processor {
     private var isStopped = false
     private var isContinued = false
     private var isPaused = false
+    /// The background tasks for long work that iOS lets run now.
+    private var longTasks = 0
+    /// The short time iOS gives the app after the user has left it.
+    private var graceTask: UIBackgroundTaskIdentifier?
+    /// Goes up each time some work is saved, to see whether anything still happens.
+    private var savedWork = 0
     /// iOS did not allow several transcriptions at once, so this run of the app does one at a time.
     private var isCrowded = false
 
@@ -41,15 +49,24 @@ final class Processor {
         return isCrowded ? .init(transcribing: 1, total: 2) : .several
     }
 
+    private var isInBackground: Bool { UIApplication.shared.applicationState == .background }
+
+    /// In the background only while iOS keeps the app awake. Work that is put to sleep in the middle can fail.
+    private var mayRun: Bool {
+        !isInBackground || longTasks > 0 || isContinued || graceTask != nil || Player.shared.isPlaying
+    }
+
     /// Starts as much of the waiting work as fits. Automatic work waits when the phone has to save power.
     func start() {
         guard !isPaused else { return }
+        guard mayRun else { return scheduleBackgroundWork() }
         isStopped = false
         let waiting = Library.shared.episodes(in: [.waiting])
             .filter { running[$0.id] == nil && (!$0.isAutomaticDownload || Power.shared.allowsAutomaticWork) }
             .map { WorkPlan.Job(id: $0.id, step: $0.transcriptData == nil ? .transcribe : .summarize, isAutomatic: $0.isAutomaticDownload) }
         let plan = WorkPlan.next(waiting: waiting, running: running.values.map(\.job), limits: limits)
         for job in plan.start { run(job) }
+        if isInBackground { stopBeforeSleep() }
         if running.values.contains(where: \.isStopping) {
             startsAgain = true
         } else if let job = plan.stop {
@@ -180,6 +197,7 @@ final class Processor {
                 episode.transcript = transcript
                 episode.partialTranscriptData = nil
                 episode.stage = .waiting
+                savedWork += 1
                 Library.shared.save()
                 return .done
             }
@@ -198,6 +216,7 @@ final class Processor {
             Player.shared.updateChapters(of: episode)
             episode.partialNotesData = nil
             episode.stage = .done
+            savedWork += 1
             Library.shared.save()
             Library.shared.cleanUp()
             return .done
@@ -220,16 +239,55 @@ final class Processor {
     private func save(_ partial: PartialTranscript, of id: String) {
         guard let episode = Library.shared.episode(id: id), episode.stage == .transcribing else { return }
         episode.partialTranscript = partial
+        savedWork += 1
         Library.shared.save()
     }
 
     private func save(_ notes: PartialNotes, of id: String) {
         guard let episode = Library.shared.episode(id: id), episode.stage == .summarizing else { return }
         episode.partialNotes = notes
+        savedWork += 1
         Library.shared.save()
     }
 
     // MARK: Background
+
+    func enterBackground() {
+        scheduleBackgroundWork()
+        stopBeforeSleep()
+    }
+
+    /// Lets the work go on for as long as iOS keeps the app awake, and then stops it in good time, so that all is saved.
+    private func stopBeforeSleep() {
+        guard graceTask == nil, !running.isEmpty else { return }
+        let id = UIApplication.shared.beginBackgroundTask {
+            MainActor.assumeIsolated {
+                self.stopAll()
+                self.endGrace()
+            }
+        }
+        guard id != .invalid else { return }
+        graceTask = id
+        Task {
+            // The time left has no limit while an episode plays.
+            // The first second also lets iOS note that the app is in the background.
+            repeat {
+                try? await Task.sleep(for: .seconds(1))
+                if isInBackground, longTasks == 0, !isContinued, UIApplication.shared.backgroundTimeRemaining < 10 {
+                    stopAll()
+                    await finish()
+                    break
+                }
+            } while graceTask == id && isInBackground && !running.isEmpty && longTasks == 0 && !isContinued
+            if graceTask == id { endGrace() }
+        }
+    }
+
+    private func endGrace() {
+        guard let id = graceTask else { return }
+        graceTask = nil
+        UIApplication.shared.endBackgroundTask(id)
+    }
 
     /// Asks iOS to let the work the user has just started go on when they leave the app. iOS shows the progress.
     func continueInBackground(_ episode: Episode) {
@@ -263,6 +321,7 @@ final class Processor {
                 try? await Task.sleep(for: .seconds(1))
             }
             isContinued = false
+            if isInBackground { stopBeforeSleep() }
             task.setTaskCompleted(success: !Task.isCancelled)
         }
         task.expirationHandler = {
@@ -286,14 +345,12 @@ final class Processor {
     /// Must run before the app has finished launching.
     func registerBackgroundTasks() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshID, using: .main) { task in
-            MainActor.assumeIsolated { self.run(task) { await Library.shared.refresh() } }
+            MainActor.assumeIsolated { self.runRefresh(task) }
         }
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.processID, using: .main) { task in
-            MainActor.assumeIsolated {
-                self.run(task) {
-                    await Downloader.shared.resume()
-                    await self.workThroughAll()
-                }
+        // The same work, but iOS is asked for them on different terms.
+        for id in [Self.processID, Self.chargingID] {
+            BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { task in
+                MainActor.assumeIsolated { self.runLong(task) }
             }
         }
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.continueID, using: .main) { task in
@@ -302,26 +359,38 @@ final class Processor {
         }
     }
 
-    /// Also what is downloaded meanwhile. Gives up when no download has moved for two minutes.
-    private func workThroughAll() async {
-        var last: [String: Double] = [:]
-        var stillFor = 0
-        while !Task.isCancelled {
-            start()
-            await finish()
-            guard Library.shared.episodes(in: [.downloading]).contains(where: { !$0.isWaitingForPower }) else { return }
-            let now = Downloader.shared.progress
-            stillFor = now == last ? stillFor + 5 : 0
-            last = now
-            guard stillFor < 120 else { return }
-            try? await Task.sleep(for: .seconds(5))
-        }
-    }
-
-    private func run(_ task: BGTask, _ operation: @escaping @MainActor () async -> Void) {
+    /// Half a minute, for looking for new episodes. iOS downloads them outside the app.
+    private func runRefresh(_ task: BGTask) {
         scheduleBackgroundWork()
         let job = Task {
-            await operation()
+            let result = await Library.shared.refresh()
+            BackgroundLog.shared.add("Checked \(Self.text(result))")
+            scheduleBackgroundWork()
+            task.setTaskCompleted(success: !Task.isCancelled)
+        }
+        task.expirationHandler = { job.cancel() }
+    }
+
+    /// Minutes, or hours at night: looks for new episodes, and downloads, transcribes and summarises what there is.
+    private func runLong(_ task: BGTask) {
+        longTasks += 1
+        let isCharging = task.identifier == Self.chargingID
+        let began = Date.now
+        let done = Library.shared.episodes(in: [.done]).count
+        BackgroundLog.shared.add("Started\(isCharging ? " while charging" : "")")
+        scheduleBackgroundWork()
+        let job = Task {
+            Power.shared.read()
+            await Downloader.shared.resume()
+            start()
+            let result = await Library.shared.refresh()
+            await workThroughAll()
+            longTasks -= 1
+            let summaries = Library.shared.episodes(in: [.done]).count - done
+            let left = Library.shared.episodes(in: Self.unfinished).count
+            BackgroundLog.shared.add("\(Task.isCancelled ? "Stopped by iOS" : "Finished") after \(Duration.seconds(Date.now.timeIntervalSince(began)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow))). Checked \(Self.text(result)), \(summaries) summaries made, \(left) episodes left")
+            // What is left after a run that was not stopped cannot go on right away, such as downloads without Wi-Fi.
+            scheduleBackgroundWork(after: Task.isCancelled ? 0 : 30 * 60)
             task.setTaskCompleted(success: !Task.isCancelled)
         }
         task.expirationHandler = {
@@ -332,18 +401,56 @@ final class Processor {
         }
     }
 
-    func scheduleBackgroundWork() {
-        let refresh = BGAppRefreshTaskRequest(identifier: Self.refreshID)
-        refresh.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
-        try? BGTaskScheduler.shared.submit(refresh)
+    private static func text(_ result: Library.RefreshResult) -> String {
+        "\(result.checked) of \(result.podcasts) podcasts, \(result.new) new episodes"
+    }
 
-        let waiting = Library.shared.episodes(in: [.waiting, .downloading, .transcribing, .summarizing])
-        guard !waiting.isEmpty else { return }
-        let processing = BGProcessingTaskRequest(identifier: Self.processID)
-        processing.requiresNetworkConnectivity = !waiting.contains { $0.stage != .downloading }
-        processing.requiresExternalPower = waiting.allSatisfy {
-            $0.isAutomaticDownload && ($0.stage == .downloading ? Power.shared.downloadsOnlyWhenCharging : Power.shared.onlyWhenCharging)
+    private static let unfinished: [Episode.Stage] = [.waiting, .downloading, .transcribing, .summarizing]
+
+    /// Also what is downloaded meanwhile, and what the language model puts off because it is busy.
+    /// Gives up when nothing has moved for ten minutes.
+    private func workThroughAll() async {
+        var last: (downloads: [String: Double], work: Int) = ([:], savedWork)
+        var stillSince = Date.now
+        while !Task.isCancelled {
+            Power.shared.read()
+            start()
+            await finish()
+            guard !Task.isCancelled, Library.shared.episodes(in: [.downloading, .waiting]).contains(where: { !$0.isWaitingForPower }) else { return }
+            let now = (downloads: Downloader.shared.progress, work: savedWork)
+            if now != last { stillSince = .now }
+            last = now
+            guard Date.now.timeIntervalSince(stillSince) < 600 else { return }
+            try? await Task.sleep(for: .seconds(10))
         }
-        try? BGTaskScheduler.shared.submit(processing)
+    }
+
+    func scheduleBackgroundWork(after delay: TimeInterval = 0) {
+        let refresh = BGAppRefreshTaskRequest(identifier: Self.refreshID)
+        refresh.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
+        submit(refresh)
+
+        let waiting = Library.shared.episodes(in: Self.unfinished)
+        let needsNetwork = !waiting.contains { $0.stage != .downloading }
+
+        // Always, also when nothing waits: it looks for new episodes itself. With power, iOS does not limit the processor use.
+        let charging = BGProcessingTaskRequest(identifier: Self.chargingID)
+        charging.requiresExternalPower = true
+        charging.requiresNetworkConnectivity = needsNetwork
+        charging.earliestBeginDate = Date(timeIntervalSinceNow: waiting.isEmpty ? 60 * 60 : delay)
+        submit(charging)
+
+        let runsOnBattery = waiting.contains {
+            !$0.isAutomaticDownload || !($0.stage == .downloading ? Power.shared.downloadsOnlyWhenCharging : Power.shared.onlyWhenCharging)
+        }
+        guard runsOnBattery else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.processID) }
+        let processing = BGProcessingTaskRequest(identifier: Self.processID)
+        processing.requiresNetworkConnectivity = needsNetwork
+        processing.earliestBeginDate = Date(timeIntervalSinceNow: delay)
+        submit(processing)
+    }
+
+    private func submit(_ request: BGTaskRequest) {
+        do { try BGTaskScheduler.shared.submit(request) } catch { print("iOS did not accept \(request.identifier): \(error)") }
     }
 }

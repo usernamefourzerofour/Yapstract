@@ -466,3 +466,18 @@ private let sample = """
         #expect(read == EpisodeSummary(overview: "Two hosts talk.", details: "About Dune.\n\nMore.", keyPoints: [], isPartial: true, language: "en"))
     }
 }
+
+@Suite struct BackgroundPlanTests {
+    private let now = Date(timeIntervalSince1970: 1_000_000)
+
+    @Test func waitsLongerAfterEachFailureAndThenGivesUp() {
+        #expect(BackgroundPlan.retry(after: 1, from: now) == now.addingTimeInterval(1800))
+        #expect(BackgroundPlan.retry(after: 5, from: now) == now.addingTimeInterval(9000))
+        #expect(BackgroundPlan.retry(after: 6, from: now) == nil)
+    }
+
+    @Test func checksTheOnesLeftOutLastTimeFirst() {
+        let checked = ["a": now, "b": now.addingTimeInterval(-60), "d": now]
+        #expect(BackgroundPlan.checkOrder(["a", "b", "c", "d"]) { checked[$0] } == ["c", "b", "a", "d"])
+    }
+}
