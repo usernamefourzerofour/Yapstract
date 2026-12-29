@@ -151,7 +151,7 @@ private struct BubbleRows: View {
     let isInFeed: Bool
 
     var body: some View {
-        ForEach(Array(episodes.enumerated()), id: \.element.id) { index, episode in
+        ForEach(episodes.enumerated(), id: \.element.id) { index, episode in
             NavigationLink(value: episode) { FeedRow(episode: episode, pointsLeft: index.isMultiple(of: 2)) }
                 .navigationLinkIndicatorVisibility(.hidden)
                 // With the tail's height this makes 33 points between the bubbles.
@@ -168,23 +168,25 @@ struct FeedRow: View {
     let pointsLeft: Bool
 
     var body: some View {
+        let podcast = episode.podcast
+        let summary = episode.summary
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(episode.title).font(.yap(.title3, .heavy)).lineLimit(3)
-                if let overview = episode.summary?.overview {
+                if let overview = summary?.overview {
                     Text(overview).font(.yap(.subheadline)).foregroundStyle(Color.primary.opacity(0.75)).lineLimit(4)
-                } else if !episode.statusText.isEmpty {
-                    EpisodeProgress(episode: episode)
+                } else {
+                    FeedStatus(episode: episode)
                 }
             }
             HStack(spacing: 10) {
-                Artwork(url: episode.podcast?.artworkURL, size: 44)
+                Artwork(url: podcast?.artworkURL, size: 44)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
-                        if episode.podcast?.isFavorite == true {
+                        if podcast?.isFavorite == true {
                             Image(systemName: "star.fill").imageScale(.small).accessibilityLabel("Favourite")
                         }
-                        Text(episode.podcast?.title ?? "").lineLimit(1)
+                        Text(podcast?.title ?? "").lineLimit(1)
                         if episode.queuePosition != nil {
                             Image(systemName: "text.line.first.and.arrowtriangle.forward").imageScale(.small)
                                 .accessibilityLabel("In the queue")
@@ -194,16 +196,11 @@ struct FeedRow: View {
                         }
                     }
                     .font(.yap(.subheadline, .bold))
-                    details.font(.yap(.footnote)).lineLimit(1).minimumScaleFactor(0.8)
+                    FeedDetails(published: episode.published, duration: episode.duration, readingMinutes: summary?.readingMinutes)
+                        .font(.yap(.footnote)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
-                let isPlaying = Player.shared.isPlaying(episode)
-                Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") { Player.shared.toggle(episode) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.buttonLabel)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.button, in: .circle)
+                FeedPlayButton(episode: episode)
             }
         }
         // Else a list can squeeze a line out of the title, and leave its height as a gap below the bubble.
@@ -214,13 +211,76 @@ struct FeedRow: View {
         .padding(.bottom, Bubble.tail)
         .opacity(episode.isPlayed ? 0.6 : 1)
     }
+}
 
-    private var details: Text {
-        let date = Text(episode.published, format: .dateTime.day().month())
-        guard let duration = episode.duration else { return date }
-        let length = Text(Duration.seconds(duration), format: .units(allowed: [.hours, .minutes], width: .narrow))
-        guard let summary = episode.summary else { return Text("\(date), \(length) of yap") }
-        return Text("\(date), \(length) of yap, \(Text("\(summary.readingMinutes) min read").fontWeight(.heavy))")
+private struct FeedPlayButton: View {
+    let episode: Episode
+
+    var body: some View {
+        let isPlaying = Player.shared.isPlaying(episode)
+        Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") { Player.shared.toggle(episode) }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.buttonLabel)
+            .frame(width: 44, height: 44)
+            .background(Theme.button, in: .circle)
+    }
+}
+
+private struct FeedStatus: View {
+    let episode: Episode
+
+    var body: some View {
+        let status = episode.statusText
+        if !status.isEmpty {
+            if episode.stage == .transcribing || episode.stage == .summarizing {
+                EpisodeProgress(episode: episode)
+            } else {
+                Text(status).font(.yap(.subheadline)).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct FeedDetails: View {
+    let published: Date
+    let duration: TimeInterval?
+    let readingMinutes: Int?
+    @Environment(\.locale) private var locale
+    @Environment(\.calendar) private var calendar
+    @Environment(\.timeZone) private var timeZone
+
+    // List recycles rows. Reuse formatted strings on the way back, even after
+    // the original view is gone. Keep the cache independent of SwiftData models.
+    private struct Key: Hashable {
+        let published: Date
+        let duration: TimeInterval?
+        let locale: Locale
+        let calendar: Calendar
+        let timeZone: TimeZone
+    }
+    private static var labels: [Key: String] = [:]
+
+    private var label: String {
+        let key = Key(published: published, duration: duration, locale: locale, calendar: calendar, timeZone: timeZone)
+        if let cached = Self.labels[key] { return cached }
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).day().month()
+        var result = published.formatted(style)
+        if let duration {
+            let length = Duration.seconds(duration).formatted(.units(allowed: [.hours, .minutes], width: .narrow).locale(locale))
+            result += ", \(length) of yap"
+        }
+        if Self.labels.count >= 512 { Self.labels.removeAll(keepingCapacity: true) }
+        Self.labels[key] = result
+        return result
+    }
+
+    var body: some View {
+        if duration != nil, let readingMinutes {
+            Text("\(label), \(Text("\(readingMinutes) min read").fontWeight(.heavy))")
+        } else {
+            Text(verbatim: label)
+        }
     }
 }
 
@@ -301,21 +361,25 @@ struct Artwork: View {
         let pixels = Int((max(size, 56) * displayScale).rounded(.up))
         let request = url.map { ArtworkRequest(url: $0, pixels: pixels) }
         let image = request.flatMap { loaded?.request == $0 ? loaded?.image : Self.cache.cachedImage(for: $0) }
-        let missing = image == nil ? request : nil
         ZStack {
             if let image {
                 Image(decorative: image, scale: displayScale).resizable().scaledToFill()
+            } else if let request {
+                placeholder.task(id: request) {
+                    guard let result = await Self.cache.image(for: request), !Task.isCancelled else { return }
+                    loaded = (request, result)
+                }
             } else {
-                Rectangle().fill(.quaternary).overlay { Image(systemName: "headphones").foregroundStyle(.secondary) }
+                placeholder
             }
         }
         .frame(width: size, height: size)
         .clipShape(.rect(cornerRadius: size / 7))
         .accessibilityHidden(true)
-        .task(id: missing) {
-            guard let missing, let result = await Self.cache.image(for: missing), !Task.isCancelled else { return }
-            loaded = (missing, result)
-        }
         .onDisappear { if loaded != nil { loaded = nil } }
+    }
+
+    private var placeholder: some View {
+        Rectangle().fill(.quaternary).overlay { Image(systemName: "headphones").foregroundStyle(.secondary) }
     }
 }
