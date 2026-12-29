@@ -25,11 +25,12 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
     @MainActor func resume() async {
         let tasks = await session.allTasks
         Power.shared.read()
+        let byID = Dictionary(grouping: tasks, by: \.taskDescription)
         known.formUnion(tasks.compactMap(\.taskDescription))
         for episode in Library.shared.episodes(in: [.downloading]) {
-            let own = tasks.filter { $0.taskDescription == episode.id }
+            let own = byID[episode.id] ?? []
             if episode.isWaitingForPower {
-                own.forEach { $0.suspend() }
+                own.filter { $0.state == .running }.forEach { $0.suspend() }
             } else if known.contains(episode.id) {
                 own.filter { $0.state == .suspended }.forEach { $0.resume() }
             } else {
@@ -66,18 +67,25 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
 
     /// A task keeps the network rules it was started with, so a changed setting needs new tasks.
     @MainActor func restartAutomaticDownloads() async {
-        let tasks = await session.allTasks
+        let byID = Dictionary(grouping: await session.allTasks, by: \.taskDescription)
         for episode in Library.shared.episodes(in: [.downloading]) where episode.isAutomaticDownload {
-            tasks.filter { $0.taskDescription == episode.id }.forEach { $0.cancel() }
+            byID[episode.id]?.forEach { $0.cancel() }
             known.remove(episode.id)
             start(id: episode.id, url: episode.audioURL, automatic: true)
         }
     }
 
     @MainActor func cancel(id: String) {
-        known.remove(id)
+        cancel(ids: [id])
+    }
+
+    @MainActor func cancel(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        known.subtract(ids)
         session.getAllTasks { tasks in
-            tasks.filter { $0.taskDescription == id }.forEach { $0.cancel() }
+            for task in tasks {
+                if let id = task.taskDescription, ids.contains(id) { task.cancel() }
+            }
         }
     }
 

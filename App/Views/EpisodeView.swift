@@ -31,12 +31,19 @@ struct EpisodeView: View {
         .page()
         .modifier(TranscriptSearch(isActive: transcript != nil, text: $search))
         .task(id: [episode.notes.hashValue, episode.noteLinksData.hashValue]) { notes = linkedNotes }
-        .task(id: episode.transcriptData?.count) { transcript = episode.transcript }
+        .task(id: episode.transcriptData) {
+            let decoded = await Self.decodeTranscript(episode.transcriptData)
+            if !Task.isCancelled { transcript = decoded }
+        }
         .task(id: episode.fileName) {
             chapters = episode.chapters
             await ChapterLoader.load(for: episode)
             chapters = episode.chapters
         }
+    }
+
+    @concurrent nonisolated private static func decodeTranscript(_ data: Data?) async -> Transcript? {
+        data.flatMap { try? JSONDecoder().decode(Transcript.self, from: $0) }
     }
 
     /// One card in two parts: the title, and below it the date, the play button and the podcast.
@@ -244,13 +251,17 @@ struct EpisodeView: View {
     }
 
     private func transcriptSection(_ transcript: Transcript) -> some View {
-        let matches = transcript.matches(search)
+        func row(_ segment: TranscriptSegment) -> some View {
+            TimedRow(start: segment.start, text: segment.text) { Player.shared.play(episode, at: segment.start) }
+        }
         return Section {
-            ForEach(matches, id: \.self) { index in
-                let segment = transcript.segments[index]
-                TimedRow(start: segment.start, text: segment.text) { Player.shared.play(episode, at: segment.start) }
+            if search.isEmpty {
+                ForEach(transcript.segments.indices, id: \.self) { index in row(transcript.segments[index]) }
+            } else {
+                let matches = transcript.matches(search)
+                ForEach(matches, id: \.self) { index in row(transcript.segments[index]) }
+                if matches.isEmpty { Text("No matches").font(.yap(.body)).foregroundStyle(.secondary) }
             }
-            if matches.isEmpty { Text("No matches").font(.yap(.body)).foregroundStyle(.secondary) }
         } header: {
             SectionTitle("Transcript")
         }

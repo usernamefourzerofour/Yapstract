@@ -127,11 +127,12 @@ struct PodcastView: View {
             }
             .listRowBackground(Theme.bubble)
             Section {
-                ForEach(episodes) { episode in
+                let visibleEpisodes = episodes
+                ForEach(visibleEpisodes) { episode in
                     NavigationLink(value: episode) { EpisodeRow(episode: episode) }
                         .episodeActions(episode)
                 }
-                if hidesPlayed, episodes.isEmpty {
+                if hidesPlayed, visibleEpisodes.isEmpty {
                     Text("You have played every episode.").font(.yap(.body)).foregroundStyle(.secondary)
                 }
             } header: {
@@ -152,7 +153,8 @@ struct PodcastView: View {
 
     /// The feed's own value stays in the list, also when it is not one of the supported ones.
     private var options: [String] {
-        (languages + (languages.contains(podcast.language) ? [] : [podcast.language])).sorted { name(of: $0) < name(of: $1) }
+        let codes = languages + (languages.contains(podcast.language) ? [] : [podcast.language])
+        return codes.map { (code: $0, name: name(of: $0)) }.sorted { $0.name < $1.name }.map(\.code)
     }
 
     private func name(of code: String) -> String { Locale.current.localizedString(forIdentifier: code) ?? code }

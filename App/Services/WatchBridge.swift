@@ -29,11 +29,11 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         pending = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            send()
+            await send()
         }
     }
 
-    @MainActor private func send() {
+    @MainActor private func send() async {
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
         var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed && !$0.isHidden },
@@ -59,10 +59,16 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
                                savedCount: try? Library.shared.context.fetchCount(FetchDescriptor<Episode>(predicate: #Predicate { $0.isSaved })),
                                isLight: isLight)
         do {
-            try session.updateApplicationContext(["state": state.encoded()])
+            let data = try await Self.encode(state)
+            guard !Task.isCancelled, session.activationState == .activated else { return }
+            try session.updateApplicationContext(["state": data])
         } catch {
             print("Watch update failed: \(error)")
         }
+    }
+
+    @concurrent private static func encode(_ state: WatchState) async throws -> Data {
+        try state.encoded()
     }
 
     @MainActor private static func item(_ episode: Episode) -> WatchState.Item {
@@ -78,10 +84,10 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
 
     /// For the podcast's page on the watch.
-    @MainActor private static func latestEpisodes(ofPodcastWith id: String) -> Data {
+    @MainActor private static func latestEpisodes(ofPodcastWith id: String) async -> Data {
         let episodes = (Library.shared.episode(id: id)?.podcast?.episodes ?? []).filter { !$0.isPlayed && !$0.isHidden }
             .sorted { $0.published > $1.published }.prefix(20)
-        return (try? WatchState(items: episodes.map(item)).encoded()) ?? Data()
+        return (try? await encode(WatchState(items: episodes.map(item)))) ?? Data()
     }
 
     @MainActor private func perform(_ command: WatchCommand) {
@@ -113,7 +119,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         Task { @MainActor in
             if let id = message["podcastOf"] as? String {
-                replyHandler(["state": Self.latestEpisodes(ofPodcastWith: id)])
+                replyHandler(["state": await Self.latestEpisodes(ofPodcastWith: id)])
             } else {
                 receive(message)
                 replyHandler([:])

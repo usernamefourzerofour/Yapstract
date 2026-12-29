@@ -6,6 +6,7 @@ struct SettingsView: View {
     @State private var connection = Connection.shared
     @State private var library = Library.shared
     @State private var power = Power.shared
+    @State private var sizeRevision = 0
     @State private var size: Int64 = 0
     @State private var export: URL?
     @State private var confirmsRemoval = false
@@ -71,7 +72,7 @@ struct SettingsView: View {
                         .confirmationDialog("Remove all downloads?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
                             Button("Remove", role: .destructive) {
                                 library.removeAllAudio()
-                                size = AudioFiles.size
+                                sizeRevision += 1
                             }
                         }
                 } header: {
@@ -126,11 +127,14 @@ struct SettingsView: View {
             }
             .onAppear {
                 backup.read()
-                size = AudioFiles.size
                 export = library.exportFile()
             }
             .onChange(of: backup.isOn) { backup.read() }
-            .onChange(of: library.cleanup) { size = AudioFiles.size }
+            .onChange(of: library.cleanup) { sizeRevision += 1 }
+            .task(id: sizeRevision) {
+                let bytes = await Task.detached(priority: .utility) { AudioFiles.size }.value
+                if !Task.isCancelled { size = bytes }
+            }
             .page()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

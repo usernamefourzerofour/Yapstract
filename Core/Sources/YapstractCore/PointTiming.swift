@@ -24,11 +24,12 @@ public struct PointTiming: Sendable {
         let wanted = Self.words(in: point)
         let places = starts.indices.filter { part.contains(starts[$0]) }
         let scores = places.map { index in
-            wanted.intersection(words[index]).reduce(0) { $0 + weights[$1, default: 0] }
+            let matches = wanted.intersection(words[index])
+            return (count: matches.count, score: matches.reduce(0.0) { $0 + weights[$1, default: 0] })
         }
         var best: (time: TimeInterval, score: Double)?
-        for (offset, index) in places.enumerated() where wanted.intersection(words[index]).count >= 2 {
-            var score = scores[offset] + (offset + 1 < scores.count ? scores[offset + 1] / 2 : 0)
+        for (offset, index) in places.enumerated() where scores[offset].count >= 2 {
+            var score = scores[offset].score + (offset + 1 < scores.count ? scores[offset + 1].score / 2 : 0)
             // Many podcasts open by naming everything that comes later.
             if starts[index] < opening { score /= 2 }
             if score > best?.score ?? 0 { best = (starts[index], score) }
@@ -47,6 +48,7 @@ extension EpisodeSummary {
     /// Moves points that are timed at the start of a part to the place in the part where they are talked about.
     /// Points without a clear place keep their time.
     public func timed(by transcript: Transcript, partStarts: [TimeInterval]) -> EpisodeSummary {
+        guard keyPoints.contains(where: { $0.start.map(partStarts.contains) == true }) else { return self }
         let timing = PointTiming(transcript)
         var result = self
         for (index, point) in keyPoints.enumerated() {

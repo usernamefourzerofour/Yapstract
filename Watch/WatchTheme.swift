@@ -105,18 +105,22 @@ struct Artwork: View {
 
 actor ArtworkCache {
     static let shared = ArtworkCache()
-    private var images: [URL: CGImage] = [:]
+    private let images: NSCache<NSURL, CGImage> = {
+        let cache = NSCache<NSURL, CGImage>()
+        cache.totalCostLimit = 6 * 1024 * 1024
+        return cache
+    }()
     private var loads: [URL: Task<CGImage?, Never>] = [:]
 
     func image(for url: URL?) async -> CGImage? {
         guard let url else { return nil }
-        if let image = images[url] { return image }
+        if let image = images.object(forKey: url as NSURL) { return image }
         // Many episodes share one picture, so it is fetched once.
         let load = loads[url] ?? Task { await Self.load(url) }
         loads[url] = load
         let image = await load.value
-        loads[url] = nil
-        images[url] = image
+        if loads[url] == load { loads[url] = nil }
+        if let image { images.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height) }
         return image
     }
 
@@ -124,8 +128,8 @@ actor ArtworkCache {
         let name = Data(url.absoluteString.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_").suffix(120)
         let file = URL.cachesDirectory.appending(path: "artwork-\(name)")
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 160,
-                       kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary
-        if let source = CGImageSourceCreateWithURL(file as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) { return image }
+                       kCGImageSourceShouldCacheImmediately: true, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary
+        if let source = CGImageSourceCreateWithURL(file as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, options) { return image }
         guard let (download, _) = try? await URLSession.shared.download(from: url),
               let source = CGImageSourceCreateWithURL(download as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }

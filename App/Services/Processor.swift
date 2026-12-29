@@ -20,6 +20,7 @@ final class Processor {
         var job: WorkPlan.Job
         var task: Task<Void, Never>
         var isStopping = false
+        var episode: Episode? = nil
     }
 
     private enum Outcome { case done, stopped, crowded }
@@ -78,7 +79,9 @@ final class Processor {
 
     private func run(_ job: WorkPlan.Job) {
         let task = Task {
-            let outcome = if let episode = Library.shared.episode(id: job.id) { await process(episode, job.step) } else { Outcome.done }
+            let episode = Library.shared.episode(id: job.id)
+            running[job.id]?.episode = episode
+            let outcome = if let episode { await process(episode, job.step) } else { Outcome.done }
             running[job.id] = nil
             progress[job.id] = nil
             if outcome == .crowded { isCrowded = true }
@@ -151,9 +154,9 @@ final class Processor {
     private func report(_ value: Double, on id: String, in stage: Episode.Stage) {
         guard value.isFinite else { return }
         let percent = (min(max(value, 0), 1) * 100).rounded(.down) / 100
-        // Most streaming updates leave the displayed percentage unchanged. Only fetch
-        // the episode when it advances, and ignore late reports from the previous step.
-        guard percent > (progress[id] ?? -1), Library.shared.episode(id: id)?.stage == stage else { return }
+        // The running task already owns the episode. Avoid a fetch per percentage point.
+        guard percent > (progress[id] ?? -1), let episode = running[id]?.episode,
+              episode.modelContext != nil, !episode.isDeleted, episode.stage == stage else { return }
         progress[id] = percent
     }
 
@@ -240,14 +243,14 @@ final class Processor {
         guard let episode = Library.shared.episode(id: id), episode.stage == .transcribing else { return }
         episode.partialTranscript = partial
         savedWork += 1
-        Library.shared.save()
+        Library.shared.saveLocally()
     }
 
     private func save(_ notes: PartialNotes, of id: String) {
         guard let episode = Library.shared.episode(id: id), episode.stage == .summarizing else { return }
         episode.partialNotes = notes
         savedWork += 1
-        Library.shared.save()
+        Library.shared.saveLocally()
     }
 
     // MARK: Background

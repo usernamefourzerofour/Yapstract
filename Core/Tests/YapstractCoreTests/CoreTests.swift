@@ -481,3 +481,37 @@ private let sample = """
         #expect(BackgroundPlan.checkOrder(["a", "b", "c", "d"]) { checked[$0] } == ["c", "b", "a", "d"])
     }
 }
+
+@Test func watchTrimmingKeepsTheSamePriorityAtEveryBoundary() throws {
+    let rows = (0..<18).map { index in
+        WatchState.Item(id: String(index), title: "Øresund", podcast: "News", status: "",
+                        overview: nil, keyPoints: [], longText: index.isMultiple(of: 3) ? nil : "A longer text \(index)")
+    }
+    let full = WatchState(items: Array(rows.prefix(12)), nowPlaying: rows.last,
+                          queue: Array(rows[12..<15]), saved: Array(rows.suffix(3)))
+    var expected = full
+    let encoder = JSONEncoder()
+    for _ in 0...30 {
+        let limit = try encoder.encode(expected).count
+        let actual = try JSONDecoder().decode(WatchState.self, from: full.encoded(maxBytes: limit))
+        #expect(actual == expected)
+        if let i = expected.items.lastIndex(where: { $0.longText != nil }) { expected.items[i].longText = nil }
+        else if let i = expected.saved?.lastIndex(where: { $0.longText != nil }) { expected.saved?[i].longText = nil }
+        else if let i = expected.queue?.lastIndex(where: { $0.longText != nil }) { expected.queue?[i].longText = nil }
+        else if expected.items.count > 10 { expected.items.removeLast() }
+        else if expected.saved?.isEmpty == false { expected.saved?.removeLast() }
+        else if expected.queue?.isEmpty == false { expected.queue?.removeLast() }
+        else if !expected.items.isEmpty { expected.items.removeLast() }
+    }
+    let tiny = try JSONDecoder().decode(WatchState.self, from: full.encoded(maxBytes: 1))
+    #expect(tiny == expected)
+}
+
+@Test func chunkLongUnicodeWordsAndExactBoundaries() {
+    let word = String(repeating: "👩‍🔬", count: 1001)
+    let pieces = Transcript.split(word, maxCharacters: 100)
+    #expect(pieces.count == 11)
+    #expect(pieces.joined() == word)
+    let text = Transcript(segments: [.init(start: 0, text: "åb"), .init(start: 1, text: "cd"), .init(start: 2, text: "ef")])
+    #expect(text.chunks(maxCharacters: 5) == [.init(start: 0, text: "åb cd"), .init(start: 2, text: "ef")])
+}

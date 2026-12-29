@@ -204,10 +204,11 @@ struct PlayerView: View {
     }
 
     private var chapterList: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        let current = chapterIndex
+        return VStack(alignment: .leading, spacing: 2) {
             SectionTitle("Chapters").padding(.bottom, 4)
-            ForEach(Array(player.chapters.enumerated()), id: \.offset) { index, chapter in
-                let isCurrent = index == chapterIndex
+            ForEach(player.chapters.enumerated(), id: \.offset) { index, chapter in
+                let isCurrent = index == current
                 Button {
                     player.seek(to: chapter.start)
                 } label: {

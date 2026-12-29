@@ -11,6 +11,7 @@ final class Library {
     let container: ModelContainer
     var context: ModelContext { container.mainContext }
     private(set) var isRefreshing = false
+    @ObservationIgnored var isScrollingFeed = false
 
     /// Episodes fetched automatically per podcast and refresh, so a long absence does not fill the phone.
     private let automaticDownloads = 3
@@ -65,21 +66,26 @@ final class Library {
         for start in stride(from: 0, to: source.appleIDs.count, by: 100) {
             let ids = Array(source.appleIDs[start..<min(start + 100, source.appleIDs.count)])
             var shows = try await Self.lookUp(ids)
-            let missing = ids.filter { id in !shows.contains { $0.id == id } }
+            let returned = Set(shows.map(\.id))
+            let missing = ids.filter { !returned.contains($0) }
             if !missing.isEmpty, let country = Locale.current.region?.identifier {
                 shows += (try? await Self.lookUp(missing, country: country)) ?? []
             }
+            let byID = Dictionary(shows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for id in ids {
-                let show = shows.first { $0.id == id }
+                let show = byID[id]
                 if let url = show?.feedURL { urls.append(url) } else { result.failed.append("\(show?.name ?? "Show \(id)"): no public feed") }
             }
         }
+        var unique = Set<URL>()
+        urls.removeAll { !unique.insert($0).inserted }
         if isSync { urls.removeAll(where: unsubscribed.contains) } else { unsubscribed.removeAll(where: urls.contains) }
         let known = Set(allPodcasts().map(\.feedURL))
         result.existing = urls.filter(known.contains).count
         urls.removeAll(where: known.contains)
         // Kept until each one is added: iOS gives a shortcut half a minute, and the app may be closed.
-        pending += urls.filter { !pending.contains($0) }
+        var waiting = Set(pending)
+        pending += urls.filter { waiting.insert($0).inserted }
         let outcome = await addPending(urls)
         result.added = outcome.added
         result.failed += outcome.failed
@@ -137,7 +143,8 @@ final class Library {
     func restore(_ shows: [CloudBackup.Show]) async {
         let urls = shows.map(\.feedURL)
         unsubscribed.removeAll(where: urls.contains)
-        pending += urls.filter { !pending.contains($0) }
+        var waiting = Set(pending)
+        pending += urls.filter { waiting.insert($0).inserted }
         CloudBackup.shared.restoreSettings()
         await addPending(urls)
     }
@@ -190,6 +197,15 @@ final class Library {
             }
             for _ in 0..<8 { startNext() }
             while let (url, feed) = await group.next() {
+                // Let network requests finish, but avoid competing with scrolling
+                // for the main context. Bound the wait and never hold up cancellation.
+                if isScrollingFeed {
+                    for _ in 0..<20 {
+                        guard isScrollingFeed, !Task.isCancelled else { break }
+                        try? await Task.sleep(for: .milliseconds(50))
+                    }
+                }
+                await Task.yield()
                 if let podcast = byURL[url], !podcast.isDeleted, podcast.modelContext != nil {
                     if let feed {
                         result.new += update(podcast, with: feed)
@@ -347,20 +363,39 @@ final class Library {
     }
 
     /// Episodes, played ones too, where the title, podcast, show notes or summary has the text. Newest first.
-    func search(_ text: String) -> [Episode] {
+    func search(_ text: String) async -> [Episode] {
+        let ids = await Self.matches(text, in: container)
+        guard !Task.isCancelled, !ids.isEmpty else { return [] }
+        // Fetch once in the UI context. Never pass models across actors.
+        let descriptor = FetchDescriptor<Episode>(predicate: #Predicate { ids.contains($0.id) })
+        let episodes = (try? context.fetch(descriptor)) ?? []
+        let byID = Dictionary(episodes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { byID[$0] }
+    }
+
+    @concurrent nonisolated private static func matches(_ text: String, in container: ModelContainer) async -> [String] {
+        let context = ModelContext(container)
         var descriptor = FetchDescriptor<Episode>(predicate: #Predicate {
             $0.title.localizedStandardContains(text) || $0.notes.localizedStandardContains(text)
         }, sortBy: [SortDescriptor(\.published, order: .reverse)])
         descriptor.fetchLimit = 200
         var found = (try? context.fetch(descriptor)) ?? []
-        found += allPodcasts().filter { $0.title.localizedStandardContains(text) }.flatMap(\.episodes)
+        guard !Task.isCancelled else { return [] }
+        let podcasts = (try? context.fetch(FetchDescriptor<Podcast>())) ?? []
+        found += podcasts.filter { $0.title.localizedStandardContains(text) }.flatMap(\.episodes)
         let summarized = FetchDescriptor<Episode>(predicate: #Predicate { $0.summaryData != nil })
-        found += ((try? context.fetch(summarized)) ?? []).filter { episode in
-            guard let summary = episode.summary else { return false }
-            return ([summary.overview, summary.details ?? ""] + summary.keyPoints.map(\.text)).contains { $0.localizedStandardContains(text) }
+        var seen = Set(found.map(\.id))
+        for episode in (try? context.fetch(summarized)) ?? [] {
+            guard !Task.isCancelled else { return [] }
+            guard !seen.contains(episode.id), let summary = episode.summary else { continue }
+            if summary.overview.localizedStandardContains(text) || summary.details?.localizedStandardContains(text) == true
+                || summary.keyPoints.contains(where: { $0.text.localizedStandardContains(text) }) {
+                found.append(episode)
+            }
         }
-        var seen = Set<String>()
-        return Array(found.filter { seen.insert($0.id).inserted }.sorted { $0.published > $1.published }.prefix(200))
+        seen.removeAll(keepingCapacity: true)
+        return found.filter { seen.insert($0.id).inserted }.map { (id: $0.id, published: $0.published) }
+            .sorted { $0.published > $1.published }.prefix(200).map(\.id)
     }
 
     /// Downloads if needed, then transcribes and summarises.
@@ -381,12 +416,16 @@ final class Library {
 
     func removeAudio(of episode: Episode) {
         Downloader.shared.cancel(id: episode.id)
+        clearAudio(of: episode)
+        save()
+    }
+
+    private func clearAudio(of episode: Episode) {
         if let file = episode.localFile { try? FileManager.default.removeItem(at: file) }
         episode.fileName = nil
         // The next download can have other advertisements, and then the times do not fit.
         episode.partialTranscriptData = nil
         if episode.transcriptData == nil { episode.stage = .new }
-        save()
     }
 
     /// Which chapters to use for an episode where the podcast has its own. Others always have Yapstract's key points.
@@ -424,20 +463,28 @@ final class Library {
         }
     }
 
-    func removeAllAudio() { removable.forEach { removeAudio(of: $0) } }
+    private func removeBatch(_ episodes: [Episode]) {
+        guard !episodes.isEmpty else { return }
+        Downloader.shared.cancel(ids: Set(episodes.map(\.id)))
+        episodes.forEach { clearAudio(of: $0) }
+        save()
+    }
+
+    func removeAllAudio() { removeBatch(removable) }
 
     /// Deletes audio by the rule the user has chosen. Saved and queued episodes keep theirs until they are played.
     func cleanUp() {
         guard cleanup != .never else { return }
-        for episode in removable {
-            let isKept = episode.isSaved || episode.queuePosition != nil
-            let isDue = switch cleanup {
+        let expired = removable.filter { episode in
+            if episode.isPlayed { return true }
+            guard !episode.isSaved, episode.queuePosition == nil else { return false }
+            return switch cleanup {
             case .never, .played: false
             case .week: episode.localFile.map(Self.isOlderThanAWeek) ?? false
             case .summarized: episode.summaryData != nil
             }
-            if episode.isPlayed || (isDue && !isKept) { removeAudio(of: episode) }
         }
+        removeBatch(expired)
     }
 
     private static func isOlderThanAWeek(_ file: URL) -> Bool {
@@ -446,9 +493,11 @@ final class Library {
     }
 
     func unsubscribe(_ podcast: Podcast) {
-        for episode in podcast.episodes {
+        let episodes = podcast.episodes
+        Downloader.shared.cancel(ids: Set(episodes.map(\.id)))
+        for episode in episodes {
             if Player.shared.episode?.id == episode.id { Player.shared.stop() }
-            removeAudio(of: episode)
+            if let file = episode.localFile { try? FileManager.default.removeItem(at: file) }
         }
         if !unsubscribed.contains(podcast.feedURL) { unsubscribed.append(podcast.feedURL) }
         CloudBackup.shared.remove(podcast.feedURL)
@@ -456,8 +505,12 @@ final class Library {
         save()
     }
 
-    func save() {
+    func saveLocally() {
         do { try context.save() } catch { print("Saving failed: \(error)") }
+    }
+
+    func save() {
+        saveLocally()
         WatchBridge.shared.update()
         CloudBackup.shared.update()
     }

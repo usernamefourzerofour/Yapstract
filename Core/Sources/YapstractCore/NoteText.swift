@@ -14,6 +14,9 @@ public struct NoteText: Equatable, Sendable {
 
     public init() {}
 
+    private static let pattern = "<a\\s(?:[^>]*?\\s)?href\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')[^>]*>(.*?)</a\\s*>"
+    private static let anchors = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators])
+
     public init(html: String) {
         // The links are marked with private-use characters while the HTML is turned into text.
         let (open, close): (Unicode.Scalar, Unicode.Scalar) = ("\u{E000}", "\u{E001}")
@@ -23,9 +26,7 @@ public struct NoteText: Equatable, Sendable {
         var urls: [URL] = []
         var marked = ""
         var rest = html.startIndex
-        let pattern = "<a\\s(?:[^>]*?\\s)?href\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')[^>]*>(.*?)</a\\s*>"
-        let anchors = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators])
-        for match in anchors?.matches(in: html, range: NSRange(html.startIndex..., in: html)) ?? [] {
+        for match in Self.anchors?.matches(in: html, range: NSRange(html.startIndex..., in: html)) ?? [] {
             guard let whole = Range(match.range, in: html), let label = Range(match.range(at: 3), in: html),
                   let address = Range(match.range(at: 1), in: html) ?? Range(match.range(at: 2), in: html),
                   let url = URL(string: PlainText.from(html: String(html[address]))),

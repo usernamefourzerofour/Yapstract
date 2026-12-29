@@ -175,7 +175,7 @@ struct BubbleRows: View {
     let items: [WatchState.Item]
 
     var body: some View {
-        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+        ForEach(items.enumerated(), id: \.element.id) { index, item in
             // The other lists come without summaries that the feed has.
             let item = item.overview == nil ? phone.state.item(item.id) ?? item : item
             NavigationLink(value: item) { BubbleRow(item: item, pointsLeft: index.isMultiple(of: 2)) }

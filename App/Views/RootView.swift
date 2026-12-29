@@ -70,6 +70,7 @@ struct FeedView: View {
         var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed && !$0.isHidden },
                                                   sortBy: [SortDescriptor(\.published, order: .reverse)])
         descriptor.fetchLimit = 300
+        descriptor.relationshipKeyPathsForPrefetching = [\Episode.podcast]
         _episodes = Query(descriptor)
     }
 
@@ -77,6 +78,8 @@ struct FeedView: View {
         List { BubbleRows(episodes: results ?? Library.ranked(episodes), isInFeed: true) }
         .listStyle(.plain)
         .page(Theme.feed)
+        .onScrollPhaseChange { _, phase in Library.shared.isScrollingFeed = phase.isScrolling }
+        .onDisappear { Library.shared.isScrollingFeed = false }
         .navigationTitle("Feed")
         .toolbarTitleDisplayMode(.inlineLarge)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search episodes")
@@ -85,7 +88,8 @@ struct FeedView: View {
             guard !text.isEmpty else { return results = nil }
             // Waits until the typing pauses.
             guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
-            results = Library.shared.search(text)
+            let found = await Library.shared.search(text)
+            if !Task.isCancelled { results = found }
         }
         .toolbar {
             Button("Up next", systemImage: "text.line.first.and.arrowtriangle.forward") { showsQueue = true }
@@ -163,13 +167,42 @@ private struct BubbleRows: View {
     }
 }
 
+/// Only retain what a list needs. Different JSON bytes automatically invalidate
+/// the entry when a new summary replaces the previous one.
+@MainActor private final class RowSummary {
+    let overview: String
+    let readingMinutes: Int
+
+    private init(_ summary: EpisodeSummary) {
+        overview = summary.overview
+        readingMinutes = summary.readingMinutes
+    }
+
+    private static let cache: NSCache<NSData, RowSummary> = {
+        let cache = NSCache<NSData, RowSummary>()
+        cache.countLimit = 400
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
+    static func read(_ data: Data?) -> RowSummary? {
+        guard let data else { return nil }
+        let key = data as NSData
+        if let cached = cache.object(forKey: key) { return cached }
+        guard let decoded = try? JSONDecoder().decode(EpisodeSummary.self, from: data) else { return nil }
+        let result = RowSummary(decoded)
+        cache.setObject(result, forKey: key, cost: data.count + result.overview.utf8.count)
+        return result
+    }
+}
+
 struct FeedRow: View {
     let episode: Episode
     let pointsLeft: Bool
 
     var body: some View {
         let podcast = episode.podcast
-        let summary = episode.summary
+        let summary = RowSummary.read(episode.summaryData)
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(episode.title).font(.yap(.title3, .heavy)).lineLimit(3)
@@ -291,7 +324,7 @@ struct EpisodeRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(episode.title).font(.yap(.headline, .bold)).lineLimit(3)
-            if let overview = episode.summary?.overview {
+            if let overview = RowSummary.read(episode.summaryData)?.overview {
                 Text(overview).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
             }
             HStack(spacing: 6) {

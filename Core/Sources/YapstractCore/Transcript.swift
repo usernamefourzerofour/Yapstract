@@ -28,11 +28,15 @@ public struct Transcript: Codable, Equatable, Sendable {
     /// unless the segment alone is too long.
     public func chunks(maxCharacters: Int) -> [TranscriptSegment] {
         var result: [TranscriptSegment] = []
+        var used = 0
         for segment in segments {
             for piece in Self.split(segment.text, maxCharacters: maxCharacters) {
-                if let last = result.last, last.text.count + 1 + piece.count <= maxCharacters {
+                let length = piece.count
+                if !result.isEmpty, used + 1 + length <= maxCharacters {
+                    used += 1 + length
                     result[result.count - 1].text += " " + piece
                 } else {
+                    used = length
                     result.append(TranscriptSegment(start: segment.start, text: piece))
                 }
             }
@@ -43,8 +47,9 @@ public struct Transcript: Codable, Equatable, Sendable {
     static func split(_ text: String, maxCharacters: Int) -> [String] {
         var pieces: [String] = []
         var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        while rest.count > maxCharacters {
-            let limit = rest.index(rest.startIndex, offsetBy: maxCharacters)
+        precondition(maxCharacters > 0)
+        while let limit = rest.index(rest.startIndex, offsetBy: maxCharacters, limitedBy: rest.endIndex),
+              limit != rest.endIndex {
             let cut = rest[..<limit].lastIndex(of: " ") ?? limit
             pieces.append(String(rest[..<cut]))
             rest = rest[cut...].drop { $0 == " " }

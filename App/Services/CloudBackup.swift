@@ -70,13 +70,14 @@ final class CloudBackup {
     func update() {
         guard isOn, pending == nil else { return }
         pending = Task {
-            try? await Task.sleep(for: .seconds(5))
+            guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
             write()
         }
     }
 
     /// Adds and updates the podcasts in the library. Others in the copy stay until the user removes them.
     func write() {
+        pending?.cancel()
         pending = nil
         guard isOn else { return }
         let descriptor = FetchDescriptor<Episode>(predicate: #Predicate {
@@ -88,11 +89,17 @@ final class CloudBackup {
                 forKey: Self.showKey(podcast.feedURL))
             // Without any marks, the ones in the copy stay: this may be a new phone that has not read them yet.
             guard let marked = episodes[podcast.feedURL] else { continue }
+            // Select the 100 retained marks before computing their stable cloud IDs.
             let marks = marked.map {
-                EpisodeMark(id: Self.hash($0.guid, bytes: 6), isPlayed: $0.isPlayed, isHidden: $0.isHidden, isSaved: $0.isSaved,
+                EpisodeMark(id: $0.guid, isPlayed: $0.isPlayed, isHidden: $0.isHidden, isSaved: $0.isSaved,
                             position: Int($0.position), queuePosition: $0.queuePosition)
             }
-            set(EpisodeMark.mostImportant(marks), forKey: Self.marksKey(podcast.feedURL))
+            let retained = EpisodeMark.mostImportant(marks).map { mark in
+                var copy = mark
+                copy.id = Self.hash(mark.id, bytes: 6)
+                return copy
+            }
+            set(retained, forKey: Self.marksKey(podcast.feedURL))
         }
         // Only what the user has chosen, so the defaults of a new phone do not replace it.
         var settings = store.dictionary(forKey: Self.settingsKey) ?? [:]

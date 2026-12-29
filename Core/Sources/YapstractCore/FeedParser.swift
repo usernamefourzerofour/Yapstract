@@ -100,7 +100,7 @@ public final class FeedParser: NSObject, XMLParserDelegate {
             switch name {
             case "guid": item?.guid = value
             case "title": item?.title = PlainText.from(html: value)
-            case "pubDate": item?.published = Self.date(value)
+            case "pubDate": item?.published = date(value)
             case "itunes:duration": item?.duration = Self.duration(value)
             case "description", "content:encoded", "itunes:summary":
                 // The longest text wins; of two equal ones, the one with links.
@@ -128,13 +128,18 @@ public final class FeedParser: NSObject, XMLParserDelegate {
         URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    static func date(_ string: String) -> Date? {
+    // Each concurrent parser owns its formatters. ICU only has to set them up once per feed.
+    private lazy var dates: [DateFormatter] = ["EEE, d MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss zzz", "d MMM yyyy HH:mm:ss Z",
+                       "EEE, d MMM yyyy HH:mm Z", "yyyy-MM-dd'T'HH:mm:ssZZZZZ"].map { format in
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "GMT")
-        for format in ["EEE, d MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss zzz", "d MMM yyyy HH:mm:ss Z",
-                       "EEE, d MMM yyyy HH:mm Z", "yyyy-MM-dd'T'HH:mm:ssZZZZZ"] {
-            formatter.dateFormat = format
+        formatter.dateFormat = format
+        return formatter
+    }
+
+    private func date(_ string: String) -> Date? {
+        for formatter in dates {
             if let date = formatter.date(from: string) { return date }
         }
         return nil
@@ -152,6 +157,10 @@ public final class FeedParser: NSObject, XMLParserDelegate {
 
 public enum PlainText {
     public static func from(html: String) -> String {
+        // Most titles and many descriptions are already plain single-line text.
+        if !html.utf8.contains(where: { $0 == 60 || $0 == 38 || $0 == 10 }) {
+            return html.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         var result = html.replacingOccurrences(of: "(?i)<br\\s*/?>|</p>|</li>|</div>", with: "\n", options: .regularExpression)
         result = result.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
         for (entity, character) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"),
@@ -166,7 +175,7 @@ public enum PlainText {
 
     /// Characters written as numbers: "&#8217;" and "&#x2019;".
     private static func decodeNumbers(in text: String) -> String {
-        guard let pattern = try? NSRegularExpression(pattern: "&#(?:[xX]([0-9a-fA-F]{1,6})|(\\d{1,7}));") else { return text }
+        guard text.contains("&#"), let pattern = try? NSRegularExpression(pattern: "&#(?:[xX]([0-9a-fA-F]{1,6})|(\\d{1,7}));") else { return text }
         var result = text
         for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
             let number = Range(match.range(at: 1), in: text).flatMap { UInt32(text[$0], radix: 16) }

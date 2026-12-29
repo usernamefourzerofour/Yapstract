@@ -26,10 +26,16 @@ struct ChapterBar: View {
                                       width: max(size.width * end / duration - left - gap, 1), height: height)
                     let shape = Path(roundedRect: rect, cornerRadius: min(3, rect.width / 2))
                     let isCurrent = start <= time && time < end
-                    context.fill(shape, with: .color(isCurrent ? Theme.tongue.opacity(0.45) : Theme.track))
-                    var front = context
-                    front.clip(to: Path(played))
-                    front.fill(shape, with: .color(isCurrent ? Theme.tongue : .accentColor))
+                    if !isCurrent, rect.maxX <= played.maxX {
+                        context.fill(shape, with: .color(.accentColor))
+                    } else {
+                        context.fill(shape, with: .color(isCurrent ? Theme.tongue.opacity(0.45) : Theme.track))
+                        if played.maxX > rect.minX {
+                            var front = context
+                            front.clip(to: Path(played))
+                            front.fill(shape, with: .color(isCurrent ? Theme.tongue : .accentColor))
+                        }
+                    }
                 }
             }
             .overlay(alignment: .leading) {
