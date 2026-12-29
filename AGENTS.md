@@ -18,7 +18,7 @@ Yapstract is a podcast player for iPhone and Apple Watch that transcribes and su
 - Summaries are in the podcast's own language, or in English when the model lacks it: a very short text for the lists (`overview`), a long one for the episode's page and the watch (`details`, one paragraph for each quarter of an hour, see `SummaryLength`), and 3–5 key points. Summaries from before build 16 only have the short one.
 - Favourites rank higher in the feed.
 - An episode has one list of chapters (`ChapterList`), under the summary and in the player: the podcast's own, or else the key points. When an episode has both, `Library.timestamps` decides, the podcast's by default; the two are never mixed.
-- Look: "Snakketøjet", yellow and black with summaries as speech bubbles, the Gabarito font, and a talking mouth as the icon. Colours and fonts are in `App/Views/Theme.swift`, and for the watch in `Watch/WatchTheme.swift`. The app is light or dark as the iPhone is, and the watch, which has no such setting, as the iPhone app was when last open (`WatchState.isLight`); the icon's source is `design/icon.svg`.
+- Look: "Snakketøjet", yellow and black with summaries as speech bubbles, the Gabarito font, and a talking mouth as the icon. Colours and fonts are in `App/Views/Theme.swift`, and for the watch in `Watch/WatchTheme.swift`. The app is light or dark as the iPhone is, and the watch, which has no such setting, as the iPhone app was when last open (`WatchState.isLight`); the icon's source is `design/icon.svg`, and `design/icon-dark.svg` for the iPhone's dark icons (the watch has none).
 - Speech engine: Apple `SpeechTranscriber`, behind the `Transcriber` protocol so WhisperKit can replace it.
 
 ## Status
