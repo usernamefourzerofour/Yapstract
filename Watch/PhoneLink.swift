@@ -7,7 +7,7 @@ import WatchConnectivity
 /// Receives the feed from the iPhone and sends progress and changes to the queue back.
 @Observable
 final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
-    @MainActor static let shared = PhoneLink()
+    static let shared = PhoneLink()
 
     @MainActor private(set) var state = WatchState()
     /// Played on this watch since the app started.
@@ -35,6 +35,7 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         } else {
             heard[id] = nil
             finished.insert(id)
+            WatchFeeds.shared.finish(id)
         }
         self.heard = heard
         state.apply(command)
@@ -67,9 +68,9 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         }
     }
 
-    /// Lets the iPhone look for new episodes. False when it is away.
+    /// Lets the iPhone look for new episodes, or the watch itself when it is away. False when neither could.
     nonisolated func refresh() async -> Bool {
-        guard let data = await ask(["refresh": true], for: "state"), !data.isEmpty else { return false }
+        guard let data = await ask(["refresh": true], for: "state"), !data.isEmpty else { return await WatchFeeds.shared.refresh() }
         receive(["state": data])
         return true
     }
@@ -87,6 +88,13 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         try? data.write(to: Self.extrasFile(id), options: .atomic)
         return extras
     }
+
+    nonisolated static func store(_ extras: EpisodeExtras, of id: String) {
+        try? JSONEncoder().encode(extras).write(to: extrasFile(id), options: .atomic)
+    }
+
+    /// Adds what the watch has found itself to the feed.
+    @MainActor func showFound() { state.add(WatchFeeds.shared.found) }
 
     private nonisolated static func extrasFile(_ id: String) -> URL {
         let name = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -110,6 +118,9 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         set { UserDefaults.standard.set(newValue, forKey: "positions") }
     }
 
+    /// Where the iPhone has got to, unless the watch has gone further since.
+    @MainActor func phonePosition(of id: String) -> TimeInterval? { heard[id] == nil ? state.item(id)?.position : nil }
+
     /// Prefers what was heard here, until the iPhone has sent a newer state.
     @MainActor func position(of item: WatchState.Item) -> TimeInterval {
         let current = state.item(item.id) ?? WatchDownloads.shared.download(of: item.id)?.item ?? item
@@ -124,7 +135,9 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         Task { @MainActor in
             if new.isPlaying, !state.isPlaying { WatchPlayer.shared.pause() }
             state = new
+            state.add(WatchFeeds.shared.found)
             waiting.forEach { state.apply($0) }
+            WatchPlayer.shared.followPhone()
             WatchDownloads.shared.update(from: new)
         }
     }
@@ -132,6 +145,12 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         // The last state the iPhone sent is still there after a restart.
         receive(session.receivedApplicationContext)
+    }
+
+    /// The subscriptions, sent when they change.
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard let data = userInfo["feeds"] as? Data, let feeds = try? JSONDecoder().decode([PodcastFeed].self, from: data) else { return }
+        Task { @MainActor in WatchFeeds.shared.update(feeds) }
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {

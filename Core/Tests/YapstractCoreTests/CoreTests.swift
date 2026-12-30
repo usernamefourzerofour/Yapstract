@@ -541,3 +541,46 @@ private let sample = """
     #expect(TimeText.length(3_900).filter(\.isNumber) == "15")
     #expect(TimeText.length(5).filter(\.isNumber) == "1")
 }
+
+private func feed(_ days: [Int]) -> Data {
+    let items = days.map { "<item><title>Day \($0)</title><guid>\($0)</guid><pubDate>0\($0) Dec 2026 08:00:00 GMT</pubDate><enclosure url=\"https://a.dk/\($0).mp3\" type=\"audio/mpeg\"/></item>" }
+    return Data("<rss><channel><title>Yap</title>\(items.joined())</channel></rss>".utf8)
+}
+
+private func day(_ day: Int) -> Date { try! Date("2026-12-0\(day)T08:00:00Z", strategy: .iso8601) }
+
+@Test func aLimitedFeedHasTheNewest() throws {
+    #expect(try FeedParser.parse(feed([5, 4, 3, 2, 1]), limit: 2).episodes.map(\.guid) == ["5", "4"])
+    #expect(try FeedParser.parse(feed([1, 2, 3, 4, 5]), limit: 2).episodes.count == 5)
+}
+
+@Test func theWatchFindsWhatTheIPhoneLacks() throws {
+    let url = URL(string: "https://a.dk/feed")!
+    let parsed = try FeedParser.parse(feed([5, 4, 3]))
+    let known = PodcastFeed(url: url, isFavorite: true, latest: day(3))
+    let found = known.new(in: parsed).map(\.item)
+    #expect(found.map(\.id) == ["https://a.dk/feed|5", "https://a.dk/feed|4"] && found[0].podcast == "Yap")
+    #expect(PodcastFeed(url: url, isFavorite: false, latest: nil).new(in: parsed).map(\.item.title) == ["Day 5"])
+    #expect(PodcastFeed(url: url, isFavorite: false, latest: day(5)).new(in: parsed).isEmpty)
+    let later = PodcastFeed(url: url, isFavorite: true, latest: day(4))
+    #expect(found.map { PodcastFeed.isNew($0, among: [later]) } == [true, false])
+    #expect(!PodcastFeed.isNew(found[0], among: []))
+
+    var phone = found[0]
+    phone.overview = "Summary"
+    var state = WatchState(items: [phone])
+    state.add(found)
+    #expect(state.items.map(\.id) == found.map(\.id) && state.items[0].overview == "Summary")
+}
+
+@Test func commandsKnowTheirEpisode() {
+    #expect(WatchCommand.pause.episode == nil && WatchCommand.progress(id: "a", position: 3).episode == "a" && WatchCommand.save(id: "b").episode == "b")
+}
+
+@Test func tooManyFeedsAreCut() throws {
+    let feeds = (0..<2_000).map { PodcastFeed(url: URL(string: "https://example.com/podcasts/\($0)/feed.xml")!, isFavorite: false, latest: .now) }
+    let data = try PodcastFeed.encoded(feeds)
+    let read = try JSONDecoder().decode([PodcastFeed].self, from: data)
+    #expect(data.count <= 60_000 && read.count > 400 && read == Array(feeds.prefix(read.count)))
+    #expect(try JSONDecoder().decode([PodcastFeed].self, from: PodcastFeed.encoded(Array(feeds.prefix(3)))).count == 3)
+}

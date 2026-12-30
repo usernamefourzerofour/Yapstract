@@ -15,6 +15,9 @@ public struct ParsedEpisode: Equatable, Sendable {
     public var chapters: [Chapter] = []
     /// A JSON file with chapters (Podcasting 2.0).
     public var chaptersURL: URL?
+
+    /// The same on the iPhone and the watch, so the two agree on which episode it is.
+    public func id(in feed: URL) -> String { feed.absoluteString + "|" + guid }
 }
 
 public struct ParsedFeed: Equatable, Sendable {
@@ -38,9 +41,12 @@ public final class FeedParser: NSObject, XMLParserDelegate {
     private var text = ""
     private var path: [String] = []
     private var sawChannel = false
+    private var limit = Int.max
 
-    public static func parse(_ data: Data) throws -> ParsedFeed {
+    /// Feeds have their newest episodes first. `limit` stops there, as a whole feed takes the watch a long time.
+    public static func parse(_ data: Data, limit: Int = .max) throws -> ParsedFeed {
         let reader = FeedParser()
+        reader.limit = limit
         let parser = XMLParser(data: data)
         parser.delegate = reader
         let complete = parser.parse()
@@ -96,6 +102,10 @@ public final class FeedParser: NSObject, XMLParserDelegate {
                 feed.episodes.append(done)
             }
             item = nil
+            // Some feeds have the oldest first, and are read to the end.
+            if feed.episodes.count >= limit, let first = feed.episodes.first?.published, let last = feed.episodes.last?.published, first >= last {
+                parser.abortParsing()
+            }
         } else if item != nil, parent == "item" {
             switch name {
             case "guid": item?.guid = value

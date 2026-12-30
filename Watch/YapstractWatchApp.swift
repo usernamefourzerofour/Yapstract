@@ -1,9 +1,11 @@
 import SwiftUI
+import WatchConnectivity
 import WatchKit
 import YapstractCore
 
 @main
 struct YapstractWatchApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var phone = PhoneLink.shared
     @State private var player = WatchPlayer.shared
     @State private var downloads = WatchDownloads.shared
@@ -14,6 +16,14 @@ struct YapstractWatchApp: App {
                 .tint(Theme.accent)
                 .followsPhone()
                 .task { await downloads.resume() }
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    guard phase == .active else { return }
+                    Task {
+                        // Time for the connection to come up. The iPhone looks for new episodes itself.
+                        try? await Task.sleep(for: .seconds(3))
+                        if !WCSession.default.isReachable { await WatchFeeds.shared.refreshIfOld() }
+                    }
+                }
         }
         // The system wakes the app when downloads are done; the session then calls its delegate.
         .backgroundTask(.urlSession(WatchDownloads.sessionID)) { await WatchDownloads.shared.resume() }
@@ -57,7 +67,7 @@ struct FeedView: View {
             if isRefreshing || hasFailed {
                 HStack(spacing: 6) {
                     if isRefreshing { ProgressView().frame(width: 22, height: 22) }
-                    Text(isRefreshing ? "Listening for new yap" : "Cannot reach your iPhone").font(.yap(.footnote, .bold))
+                    Text(isRefreshing ? "Listening for new yap" : WatchFeeds.shared.hasFeeds ? "No connection" : "Cannot reach your iPhone").font(.yap(.footnote, .bold))
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)

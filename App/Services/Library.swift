@@ -122,6 +122,7 @@ final class Library {
                 startNext()
             }
         }
+        if added > 0 { WatchBridge.shared.updateFeeds() }
         return (added, failed)
     }
 
@@ -218,6 +219,8 @@ final class Library {
             }
         }
         save()
+        WatchBridge.shared.performEarly()
+        WatchBridge.shared.updateFeeds()
         cleanUp()
         Processor.shared.start()
         return result
@@ -268,7 +271,7 @@ final class Library {
                 addChapters(of: parsed, to: old)
                 continue
             }
-            let episode = Episode(id: podcast.feedURL.absoluteString + "|" + parsed.guid, guid: parsed.guid,
+            let episode = Episode(id: parsed.id(in: podcast.feedURL), guid: parsed.guid,
                                   title: parsed.title, published: parsed.published ?? .now,
                                   duration: parsed.duration, notes: parsed.notes, audioURL: audio)
             context.insert(episode)
@@ -299,6 +302,7 @@ final class Library {
         podcast.isFavorite = isFavourite
         if isFavourite, savesFavourites { saveLatest(of: podcast) }
         save()
+        WatchBridge.shared.updateFeeds()
     }
 
     private func saveLatest(of podcast: Podcast) {
@@ -503,6 +507,7 @@ final class Library {
         CloudBackup.shared.remove(podcast.feedURL)
         context.delete(podcast)
         save()
+        WatchBridge.shared.updateFeeds()
     }
 
     func saveLocally() {

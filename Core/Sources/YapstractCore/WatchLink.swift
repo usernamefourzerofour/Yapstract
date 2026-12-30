@@ -177,6 +177,14 @@ public enum WatchCommand: Codable, Equatable, Sendable {
     case unqueue(id: String)
     case save(id: String)
     case unsave(id: String)
+
+    /// The episode it is about, if any.
+    public var episode: String? {
+        switch self {
+        case .pause: nil
+        case .progress(let id, _), .finished(let id), .queue(let id), .unqueue(let id), .save(let id), .unsave(let id): id
+        }
+    }
 }
 
 /// What the watch asks for when an episode is opened, as there is no room for it in `WatchState`.

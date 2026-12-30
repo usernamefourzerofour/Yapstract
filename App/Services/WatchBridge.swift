@@ -8,6 +8,11 @@ import WatchConnectivity
 final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     static let shared = WatchBridge()
     @MainActor private var pending: Task<Void, Never>?
+    @MainActor private var pendingFeeds: Task<Void, Never>?
+    /// What the watch did with episodes that it found before this app did.
+    @MainActor private var early = (UserDefaults.standard.array(forKey: "earlyCommands") as? [Data]) ?? [] {
+        didSet { UserDefaults.standard.set(early, forKey: "earlyCommands") }
+    }
     /// Nil until the app has been on the screen.
     @MainActor var isLight = UserDefaults.standard.object(forKey: "isLight") as? Bool {
         didSet {
@@ -44,6 +49,37 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         } catch {
             print("Watch update failed: \(error)")
         }
+    }
+
+    /// The subscriptions, so the watch can look for new episodes itself. Called when they or their newest episodes may have changed.
+    @MainActor func updateFeeds() {
+        guard WCSession.isSupported() else { return }
+        pendingFeeds?.cancel()
+        pendingFeeds = Task {
+            try? await Task.sleep(for: .seconds(1))
+            let session = WCSession.default
+            guard !Task.isCancelled, session.activationState == .activated, session.isPaired, session.isWatchAppInstalled,
+                  let data = await Self.feeds(in: Library.shared.container), !Task.isCancelled else { return }
+            // Kept by watch, as a new one or a new installation has none.
+            let key = "sentFeeds " + (session.watchDirectoryURL?.path() ?? "")
+            guard UserDefaults.standard.data(forKey: key) != data else { return }
+            session.outstandingUserInfoTransfers.filter { $0.userInfo["feeds"] != nil }.forEach { $0.cancel() }
+            session.transferUserInfo(["feeds": data])
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    @concurrent nonisolated private static func feeds(in container: ModelContainer) async -> Data? {
+        let context = ModelContext(container)
+        guard let podcasts = try? context.fetch(FetchDescriptor<Podcast>()) else { return nil }
+        let feeds = podcasts.map { podcast in
+            let id = podcast.persistentModelID
+            var newest = FetchDescriptor<Episode>(predicate: #Predicate { $0.podcast?.persistentModelID == id },
+                                                  sortBy: [SortDescriptor(\.published, order: .reverse)])
+            newest.fetchLimit = 1
+            return PodcastFeed(url: podcast.feedURL, isFavorite: podcast.isFavorite, latest: (try? context.fetch(newest))?.first?.published)
+        }
+        return try? PodcastFeed.encoded(feeds.sorted { ($0.isFavorite ? 0 : 1, $0.url.absoluteString) < ($1.isFavorite ? 0 : 1, $1.url.absoluteString) })
     }
 
     @MainActor private static func state() -> WatchState {
@@ -89,7 +125,8 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
 
     /// For the podcast's page on the watch.
     @MainActor private static func latestEpisodes(ofPodcastWith id: String) async -> Data {
-        let episodes = (Library.shared.episode(id: id)?.podcast?.episodes ?? []).filter { !$0.isPlayed && !$0.isHidden }
+        guard let podcast = Library.shared.episode(id: id)?.podcast else { return Data() }
+        let episodes = podcast.episodes.filter { !$0.isPlayed && !$0.isHidden }
             .sorted { $0.published > $1.published }.prefix(20)
         return (try? await encode(WatchState(items: episodes.map(item)))) ?? Data()
     }
@@ -115,6 +152,14 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         return (try? await encode(state())) ?? Data()
     }
 
+    /// After a check for new episodes, which may have brought the ones that the watch knew first.
+    @MainActor func performEarly() {
+        let waiting = early
+        guard !waiting.isEmpty else { return }
+        early = []
+        waiting.forEach { receive(["command": $0], isEarly: true) }
+    }
+
     @MainActor private func perform(_ command: WatchCommand) {
         switch command {
         case .pause: Player.shared.pause()
@@ -134,12 +179,20 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
 
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in update() }
+        Task { @MainActor in
+            update()
+            updateFeeds()
+        }
     }
 
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { session.activate() }
-    func sessionWatchStateDidChange(_ session: WCSession) { Task { @MainActor in update() } }
+    func sessionWatchStateDidChange(_ session: WCSession) {
+        Task { @MainActor in
+            update()
+            updateFeeds()
+        }
+    }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         Task { @MainActor in
@@ -161,9 +214,15 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         Task { @MainActor in receive(userInfo) }
     }
 
-    @MainActor private func receive(_ message: [String: Any]) {
+    @MainActor private func receive(_ message: [String: Any], isEarly: Bool = false) {
         guard let data = message["command"] as? Data,
               let command = try? JSONDecoder().decode(WatchCommand.self, from: data) else { return }
-        perform(command)
+        if let id = command.episode, Library.shared.episode(id: id) == nil {
+            guard Library.shared.allPodcasts().contains(where: { id.hasPrefix($0.feedURL.absoluteString + "|") }) else { return }
+            early = (early + [data]).suffix(50)
+            if !isEarly { Task { await Library.shared.refresh() } }
+        } else {
+            perform(command)
+        }
     }
 }

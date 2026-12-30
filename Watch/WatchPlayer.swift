@@ -68,6 +68,12 @@ final class WatchPlayer {
         play()
     }
 
+    /// Moves a paused episode to where the iPhone has got to with it.
+    func followPhone() {
+        guard let item, !isPlaying, let position = PhoneLink.shared.phonePosition(of: item.id), abs(position - time) > 1 else { return }
+        seek(to: position)
+    }
+
     func play() {
         guard let item else { return }
         loadArtwork()
