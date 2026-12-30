@@ -162,6 +162,11 @@ public enum PlainSummary {
 }
 
 public enum TimeText {
+    /// Such as 1h 5m, and never less than a minute.
+    public static func length(_ seconds: TimeInterval) -> String {
+        Duration.seconds(max(60, seconds)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+    }
+
     public static func clock(_ seconds: TimeInterval) -> String {
         let total = Int(max(0, seconds.isFinite ? seconds : 0))
         let (h, m, s) = (total / 3600, total / 60 % 60, total % 60)

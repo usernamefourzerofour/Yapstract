@@ -105,29 +105,30 @@ struct Artwork: View {
 
 actor ArtworkCache {
     static let shared = ArtworkCache()
-    private let images: NSCache<NSURL, CGImage> = {
-        let cache = NSCache<NSURL, CGImage>()
+    private let images: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
         cache.totalCostLimit = 6 * 1024 * 1024
         return cache
     }()
-    private var loads: [URL: Task<CGImage?, Never>] = [:]
+    private var loads: [String: Task<CGImage?, Never>] = [:]
 
-    func image(for url: URL?) async -> CGImage? {
+    func image(for url: URL?, pixels: Int = 160) async -> CGImage? {
         guard let url else { return nil }
-        if let image = images.object(forKey: url as NSURL) { return image }
+        let key = "\(pixels) \(url.absoluteString)"
+        if let image = images.object(forKey: key as NSString) { return image }
         // Many episodes share one picture, so it is fetched once.
-        let load = loads[url] ?? Task { await Self.load(url) }
-        loads[url] = load
+        let load = loads[key] ?? Task { await Self.load(url, pixels) }
+        loads[key] = load
         let image = await load.value
-        if loads[url] == load { loads[url] = nil }
-        if let image { images.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height) }
+        if loads[key] == load { loads[key] = nil }
+        if let image { images.setObject(image, forKey: key as NSString, cost: image.bytesPerRow * image.height) }
         return image
     }
 
-    private static func load(_ url: URL) async -> CGImage? {
+    private static func load(_ url: URL, _ pixels: Int) async -> CGImage? {
         let name = Data(url.absoluteString.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_").suffix(120)
-        let file = URL.cachesDirectory.appending(path: "artwork-\(name)")
-        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 160,
+        let file = URL.cachesDirectory.appending(path: pixels == 160 ? "artwork-\(name)" : "artwork\(pixels)-\(name)")
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: pixels,
                        kCGImageSourceShouldCacheImmediately: true, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary
         if let source = CGImageSourceCreateWithURL(file as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, options) { return image }
         guard let (download, _) = try? await URLSession.shared.download(from: url),

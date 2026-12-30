@@ -42,6 +42,8 @@ struct PlayButton: View {
     /// The episode in the player when nil.
     var item: WatchState.Item?
     let size: CGFloat
+    /// The player's page is dark in the light look too.
+    var isOnPicture = false
     private static let reach: CGFloat = 7
 
     var body: some View {
@@ -53,9 +55,9 @@ struct PlayButton: View {
             Label(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill")
                 .labelStyle(.iconOnly)
                 .font(.system(size: size * 0.42))
-                .foregroundStyle(Theme.onAccent)
+                .foregroundStyle(isOnPicture ? Theme.ink : Theme.onAccent)
                 .frame(width: size, height: size)
-                .background(Theme.accent, in: .circle)
+                .background(isOnPicture ? Theme.sun : Theme.accent, in: .circle)
                 .padding(Self.reach)
                 .contentShape(.rect)
         }
@@ -64,7 +66,8 @@ struct PlayButton: View {
     }
 }
 
-/// One page without scrolling, so the Digital Crown is free for the volume.
+/// One page without scrolling, so the Digital Crown is free for the volume. The podcast's picture is behind all of it,
+/// so the page is dark in the light look too.
 struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(PhoneLink.self) private var phone
@@ -73,47 +76,38 @@ struct PlayerView: View {
     /// Set while a finger is on the timeline.
     @State private var target: TimeInterval?
     @State private var extras: EpisodeExtras?
-    /// The 40 and 41 mm watches only have room for the title.
-    private let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
+    @State private var picture: CGImage?
 
     var body: some View {
+        let chapters = chapters
         NavigationStack(path: $path) {
-            VStack(spacing: 2) {
-                HStack(spacing: 8) {
-                    if !isSmall { Artwork(url: player.item?.artworkURL, size: 38) }
-                    VStack(alignment: .leading, spacing: 0) {
-                        if !isSmall {
-                            Text(player.item?.podcast ?? "").font(.yap(.caption, .bold)).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Text(player.item?.title ?? "").font(.yap(.footnote, .black)).lineLimit(isSmall ? 1 : 2)
-                    }
+            VStack(spacing: 0) {
+                words(chapters)
+                timeline(chapters)
+                Spacer(minLength: 0)
+                if chapters.isEmpty {
+                    HStack(spacing: 0) { back; PlayButton(size: 56, isOnPicture: true); forward }.font(.title2)
                     Spacer(minLength: 0)
+                    HStack(spacing: 6) { queue; notes }.frame(maxWidth: 120)
+                } else {
+                    HStack(spacing: 0) { queue; back; PlayButton(size: 44, isOnPicture: true); forward; notes }.font(.title3)
                 }
-                timeline
-                Spacer(minLength: 0)
-                HStack {
-                    Button("Back 15 seconds", systemImage: "gobackward.15") { player.skip(-15) }.frame(width: 44, height: 44)
-                    Spacer()
-                    PlayButton(size: 46)
-                    Spacer()
-                    Button("Forward 30 seconds", systemImage: "goforward.30") { player.skip(30) }.frame(width: 44, height: 44)
-                }
-                .font(.title3)
-                Spacer(minLength: 0)
-                pages
             }
             .overlay(alignment: .topTrailing) { VolumeControl() }
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
-            .padding(.horizontal, 4).padding(.bottom, 4)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 4).padding(.bottom, 6)
             .ignoresSafeArea(edges: .bottom)
-            .page(Theme.paper)
+            .containerBackground(for: .navigation) { background }
+            .environment(\.colorScheme, .dark)
             .episodeDestinations($path)
         }
         // The system fills the close button with the tint.
-        .tint(Theme.track)
+        .tint(Theme.brown)
         .followsPhone()
         .onChange(of: player.item == nil) { _, ended in if ended { dismiss() } }
+        .task(id: player.item?.artworkURL) { picture = await ArtworkCache.shared.image(for: player.item?.artworkURL, pixels: 500) }
         .task(id: player.item?.id) {
             extras = nil
             guard let id = player.item?.id else { return }
@@ -122,42 +116,139 @@ struct PlayerView: View {
         }
     }
 
-    /// The buttons at the bottom: what plays next, the chapters and the show notes, for as far as there are any.
-    private var pages: some View {
-        let chapters = EpisodeExtras.entries(extras, points: player.item.flatMap { phone.state.item($0.id) ?? $0 }?.keyPoints ?? [])
-        return HStack(spacing: 6) {
-            NavigationLink { EpisodesPage(page: .queue) } label: {
-                pageLabel("text.line.first.and.arrowtriangle.forward", phone.state.queue?.count ?? 0)
+    private var background: some View {
+        Color.black
+            .overlay { if let picture { Image(decorative: picture, scale: 1).resizable().scaledToFill() } }
+            // Dark enough for white text on a white picture.
+            .overlay {
+                LinearGradient(stops: [.init(color: .black.opacity(0.66), location: 0.4), .init(color: .black.opacity(0.88), location: 0.72),
+                                       .init(color: .black.opacity(0.94), location: 1)], startPoint: .top, endPoint: .bottom)
             }
-            .accessibilityLabel("Up next")
-            if chapters.contains(where: { $0.start != nil }) {
-                NavigationLink { ChaptersPage(entries: chapters) } label: { pageLabel("list.bullet") }
-                    .accessibilityLabel("Chapters")
-            }
-            if let notes = extras?.notes, !notes.isEmpty {
-                NavigationLink { NotesPage(text: notes) } label: { pageLabel("doc.plaintext") }
-                    .accessibilityLabel("Show notes")
-            }
-        }
+            .clipped()
+            .ignoresSafeArea()
     }
 
-    private func pageLabel(_ image: String, _ count: Int = 0) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: image)
-            if count > 0 { Text(count, format: .number).monospacedDigit() }
-        }
-        .font(.yap(.footnote, .heavy)).foregroundStyle(Theme.accent)
-        .frame(minWidth: 44, minHeight: 30)
-        .contentShape(.rect)
+    /// The chapters one can jump to.
+    private var chapters: [ChapterList.Entry] {
+        let points = player.item.flatMap { phone.state.item($0.id) ?? $0 }?.keyPoints ?? []
+        return EpisodeExtras.entries(extras, points: points).filter { $0.start != nil }
     }
 
     private var length: TimeInterval { player.duration > 0 ? player.duration : player.item?.duration ?? 0 }
+    private var time: TimeInterval { target ?? player.time }
+    private var part: Double { length > 0 ? min(max(time / length, 0), 1) : 0 }
 
-    private var timeline: some View {
-        let time = target ?? player.time
-        return VStack(spacing: 0) {
+    // MARK: Title and chapter
+
+    /// As much as there is room for: the title goes before the chapter, and both before the podcast's name.
+    @ViewBuilder private func words(_ chapters: [ChapterList.Entry]) -> some View {
+        if chapters.isEmpty {
+            title(.title3, lines: 2, showsPodcast: true).frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            ViewThatFits(in: .vertical) {
+                words(chapters, titleLines: 2, chapterLines: 2)
+                words(chapters, titleLines: 2, chapterLines: 1)
+                words(chapters, titleLines: 1, chapterLines: 1)
+                words(chapters, titleLines: 1, chapterLines: 1, showsPodcast: false)
+            }
+        }
+    }
+
+    private func words(_ chapters: [ChapterList.Entry], titleLines: Int, chapterLines: Int, showsPodcast: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            title(.headline, lines: titleLines, showsPodcast: showsPodcast)
+            Spacer(minLength: 3)
+            bubble(chapters, lines: chapterLines)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func title(_ style: Font.TextStyle, lines: Int, showsPodcast: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(player.item?.title ?? "").font(.yap(style, .black)).lineLimit(lines)
+            if showsPodcast {
+                Text(player.item?.podcast ?? "").font(.yap(.footnote, .bold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    /// The chapter that plays, in a bubble that points at its place on the timeline. Opens the list of them all.
+    private func bubble(_ chapters: [ChapterList.Entry], lines: Int) -> some View {
+        let current = chapters.last { ($0.start ?? 0) <= time }
+        let shown = current ?? chapters[0]
+        return NavigationLink { ChaptersPage(entries: chapters) } label: {
+            HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("\(current == nil ? "NEXT" : "NOW") · \(TimeText.clock(shown.start ?? 0))")
+                        .font(.yap(.caption, .heavy)).monospacedDigit().opacity(0.7)
+                    Text(shown.text).font(.yap(.footnote, .heavy)).lineLimit(lines)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.bold())
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(Theme.sun, in: .rect(cornerRadius: 13))
+            .overlay {
+                GeometryReader { area in
+                    Path { tip in
+                        // Clear of the round corners.
+                        let x = min(max(area.size.width * part, 20), area.size.width - 20)
+                        tip.move(to: CGPoint(x: x - 7, y: area.size.height - 0.5))
+                        tip.addLine(to: CGPoint(x: x + 7, y: area.size.height - 0.5))
+                        tip.addLine(to: CGPoint(x: x, y: area.size.height + 6))
+                    }
+                    .fill(Theme.sun)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .accessibilityHint("Opens the chapters")
+    }
+
+    // MARK: Buttons
+
+    private var back: some View {
+        Button { player.skip(-15) } label: { Image(systemName: "gobackward.15").buttonArea() }.accessibilityLabel("Back 15 seconds")
+    }
+
+    private var forward: some View {
+        Button { player.skip(30) } label: { Image(systemName: "goforward.30").buttonArea() }.accessibilityLabel("Forward 30 seconds")
+    }
+
+    private var queue: some View {
+        let count = phone.state.queue?.count ?? 0
+        return NavigationLink { EpisodesPage(page: .queue) } label: {
+            HStack(spacing: 2) {
+                Image(systemName: "text.line.first.and.arrowtriangle.forward")
+                if count > 0 { Text(count, format: .number).monospacedDigit() }
+            }
+            .font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun)
+            .buttonArea()
+        }
+        .accessibilityLabel("Up next, \(count)")
+    }
+
+    /// Keeps its place without notes, so that the play button stays in the middle.
+    private var notes: some View {
+        let text = extras?.notes ?? ""
+        return NavigationLink { NotesPage(text: text) } label: {
+            Image(systemName: "doc.plaintext").font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun).buttonArea()
+        }
+        .accessibilityLabel("Show notes")
+        .opacity(text.isEmpty ? 0 : 1)
+        .disabled(text.isEmpty)
+        .accessibilityHidden(text.isEmpty)
+    }
+
+    // MARK: Timeline
+
+    private func timeline(_ chapters: [ChapterList.Entry]) -> some View {
+        VStack(spacing: 0) {
             GeometryReader { area in
-                Bar(part: length > 0 ? time / length : 0, height: target == nil ? 6 : 12)
+                segments(chapters)
+                    .frame(height: target == nil ? 7 : 12)
                     .frame(maxHeight: .infinity)
                     .contentShape(.rect)
                     .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
@@ -169,13 +260,14 @@ struct PlayerView: View {
                     })
             }
             // Taller than the bar, to be easy to hit.
-            .frame(height: 24)
+            .frame(height: 22)
             HStack {
-                Text(TimeText.clock(time)).foregroundStyle(target == nil ? Color.primary : Theme.tongue)
+                Text(TimeText.clock(time)).foregroundStyle(target == nil ? Color.white : Theme.tongue)
                 Spacer()
-                Text(TimeText.clock(length)).foregroundStyle(.secondary)
+                if length > 0 { Text("\(TimeText.length(max(length - time, 0))) left").foregroundStyle(.white.opacity(0.85)) }
             }
             .font(.yap(.caption, .bold)).monospacedDigit()
+            .padding(.top, -3).padding(.horizontal, 4)
         }
         .animation(.snappy(duration: 0.15), value: target == nil)
         .accessibilityElement()
@@ -183,6 +275,29 @@ struct PlayerView: View {
         .accessibilityValue(TimeText.clock(time))
         .accessibilityAdjustableAction { player.skip($0 == .increment ? 30 : -15) }
     }
+
+    /// A piece for each chapter, as in the iPhone's player.
+    private func segments(_ chapters: [ChapterList.Entry]) -> some View {
+        Canvas { context, size in
+            let starts = [0] + chapters.compactMap(\.start).filter { $0 > 0 && $0 < length }
+            var played = context
+            played.clip(to: Path(CGRect(x: 0, y: 0, width: size.width * part, height: size.height)))
+            for (index, start) in starts.enumerated() {
+                let isLast = index + 1 == starts.count
+                let left = length > 0 ? size.width * start / length : 0
+                let right = isLast ? size.width : size.width * starts[index + 1] / length - 2.5
+                let rect = CGRect(x: left, y: 0, width: max(right - left, 1), height: size.height)
+                let shape = Path(roundedRect: rect, cornerRadius: min(rect.width, size.height) / 2)
+                context.fill(shape, with: .color(.white.opacity(0.25)))
+                played.fill(shape, with: .color(Theme.tongue))
+            }
+        }
+    }
+}
+
+private extension View {
+    /// As large as there is room for, to be easy to hit.
+    func buttonArea() -> some View { frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect) }
 }
 
 /// The system's volume control, which only shows while the Digital Crown turns.

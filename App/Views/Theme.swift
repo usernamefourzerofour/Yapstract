@@ -56,13 +56,6 @@ extension Font {
     }
 }
 
-extension TimeText {
-    /// Such as 1h 5m, and never less than a minute.
-    static func length(_ seconds: TimeInterval) -> String {
-        Duration.seconds(max(60, seconds)).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
-    }
-}
-
 struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }

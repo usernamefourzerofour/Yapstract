@@ -536,3 +536,8 @@ private let sample = """
     #expect(EpisodeExtras.entries(nil, points: points).map(\.text) == ["Point", "No time"])
     #expect(EpisodeExtras.entries(nil, points: []).isEmpty)
 }
+
+@Test func lengthsAreShort() {
+    #expect(TimeText.length(3_900).filter(\.isNumber) == "15")
+    #expect(TimeText.length(5).filter(\.isNumber) == "1")
+}
