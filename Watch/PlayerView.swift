@@ -88,7 +88,11 @@ struct PlayerView: View {
                 if chapters.isEmpty {
                     HStack(spacing: 0) { back; PlayButton(size: 56, isOnPicture: true); forward }.font(.title2)
                     Spacer(minLength: 0)
-                    HStack(spacing: 6) { queue; notes }.frame(maxWidth: 120)
+                    HStack(spacing: 6) {
+                        queue
+                        if extras?.notes.isEmpty == false { notes }
+                    }
+                    .frame(maxWidth: 120)
                 } else {
                     HStack(spacing: 0) { queue; back; PlayButton(size: 44, isOnPicture: true); forward; notes }.font(.title3)
                 }
@@ -144,6 +148,8 @@ struct PlayerView: View {
     @ViewBuilder private func words(_ chapters: [ChapterList.Entry]) -> some View {
         if chapters.isEmpty {
             title(.title3, lines: 2, showsPodcast: true).frame(maxWidth: .infinity, alignment: .leading)
+                // Else the space around the buttons takes the second line.
+                .fixedSize(horizontal: false, vertical: true)
         } else {
             ViewThatFits(in: .vertical) {
                 words(chapters, titleLines: 2, chapterLines: 2)
