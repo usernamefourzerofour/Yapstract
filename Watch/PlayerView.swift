@@ -116,7 +116,11 @@ struct PlayerView: View {
             .padding(.horizontal, 4).padding(.bottom, 6)
             .ignoresSafeArea(edges: .bottom)
             .containerBackground(for: .navigation) { background }
-            .onAppear { isOnPicture = true }
+            // When the other page has slid away.
+            .task {
+                try? await Task.sleep(for: .seconds(0.35))
+                if !Task.isCancelled { isOnPicture = true }
+            }
             .onDisappear { isOnPicture = false }
             .episodeDestinations($path)
         }
@@ -203,7 +207,7 @@ struct PlayerView: View {
     private func bubble(_ chapters: [ChapterList.Entry], lines: Int) -> some View {
         let current = chapters.last { ($0.start ?? 0) <= time }
         let shown = current ?? chapters[0]
-        return NavigationLink { ChaptersPage(entries: chapters).followsPhone() } label: {
+        return NavigationLink { ChaptersPage(entries: chapters).followsPhone().onAppear { isOnPicture = false } } label: {
             HStack(spacing: 4) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(current == nil ? "NEXT" : "NOW") · \(TimeText.clock(shown.start ?? 0))")
@@ -245,7 +249,7 @@ struct PlayerView: View {
 
     private var queue: some View {
         let count = phone.state.queue?.count ?? 0
-        return NavigationLink { EpisodesPage(page: .queue).followsPhone() } label: {
+        return NavigationLink { EpisodesPage(page: .queue).followsPhone().onAppear { isOnPicture = false } } label: {
             HStack(spacing: 2) {
                 Image(systemName: "text.line.first.and.arrowtriangle.forward")
                 if count > 0 { Text(count, format: .number).monospacedDigit() }
@@ -258,7 +262,7 @@ struct PlayerView: View {
 
     /// Without chapters, the page tells where they come from and can ask for them.
     private var chapterList: some View {
-        NavigationLink { ChaptersPage(entries: chapters).followsPhone() } label: {
+        NavigationLink { ChaptersPage(entries: chapters).followsPhone().onAppear { isOnPicture = false } } label: {
             Image(systemName: "book").font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun).buttonArea()
         }
         .accessibilityLabel("Chapters")
