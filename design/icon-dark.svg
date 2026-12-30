@@ -1,9 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <linearGradient id="night" x2="0" y2="1"><stop stop-color="#323234"/><stop offset="1" stop-color="#131314"/></linearGradient>
+  <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#FFD84A"/><stop offset="1" stop-color="#FFB800"/></linearGradient>
   <clipPath id="mouth"><path d="M236 268H788a64 64 0 0 1 64 64V410C852 624 722 748 540 762L404 872C386 886 364 874 366 852L374 738C246 694 172 578 172 410V332a64 64 0 0 1 64-64Z"/></clipPath>
-  <rect width="1024" height="1024" fill="#17130A"/>
-  <path d="M236 268H788a64 64 0 0 1 64 64V410C852 624 722 748 540 762L404 872C386 886 364 874 366 852L374 738C246 694 172 578 172 410V332a64 64 0 0 1 64-64Z" fill="#17130A" stroke="#FFC91F" stroke-width="88" stroke-linejoin="round"/>
+  <!-- The ring follows the corners that iOS cuts. The outer half of its line is outside the icon. -->
+  <rect width="1024" height="1024" fill="#FFC91F"/>
+  <path d="M304 0H720C922 0 1024 102 1024 304V720C1024 922 922 1024 720 1024H304C102 1024 0 922 0 720V304C0 102 102 0 304 0Z" fill="url(#night)" stroke="#FFC91F" stroke-width="64"/>
+  <path d="M236 268H788a64 64 0 0 1 64 64V410C852 624 722 748 540 762L404 872C386 886 364 874 366 852L374 738C246 694 172 578 172 410V332a64 64 0 0 1 64-64Z" fill="url(#sun)"/>
   <g clip-path="url(#mouth)">
-    <rect width="1024" height="1024" fill="#17130A"/>
     <rect x="236" y="228" width="552" height="164" rx="48" fill="#fff"/>
     <ellipse cx="560" cy="720" rx="236" ry="170" fill="#FF7C9C"/>
   </g>
