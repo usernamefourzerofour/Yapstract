@@ -31,12 +31,14 @@ struct ChapterRow: View {
 struct ChaptersPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(WatchPlayer.self) private var player
+    @Environment(PhoneLink.self) private var phone
     let entries: [ChapterList.Entry]
 
     var body: some View {
         let current = entries.lastIndex { ($0.start ?? .infinity) <= player.time }
         ScrollViewReader { list in
             List {
+                if entries.isEmpty { none }
                 ForEach(entries.enumerated(), id: \.offset) { index, entry in
                     ChapterRow(entry: entry, isCurrent: index == current) {
                         player.seek(to: $0)
@@ -50,6 +52,20 @@ struct ChaptersPage: View {
         }
         .page(Theme.paper)
         .pageTitle("Chapters")
+    }
+
+    /// Without chapters from the podcast, they come with the summary.
+    @ViewBuilder private var none: some View {
+        let item = player.item.map { phone.state.item($0.id) ?? $0 }
+        Group {
+            if let item, item.overview == nil {
+                Text("No chapters yet. They come with the Yapstract.").font(.yap(.body))
+                SummaryRequest(item: item)
+            } else {
+                Text("This episode has no chapters.").font(.yap(.body))
+            }
+        }
+        .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bubble))
     }
 }
 

@@ -93,9 +93,10 @@ struct PlayerView: View {
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
                         queue
+                        noChapters
                         if extras?.notes.isEmpty == false { notes }
                     }
-                    .frame(maxWidth: 120, maxHeight: 30)
+                    .frame(maxWidth: 160, maxHeight: 30)
                 } else {
                     HStack(spacing: 0) { queue; back; PlayButton(size: 44, isOnPicture: true); forward; notes }.font(.title3)
                 }
@@ -240,6 +241,14 @@ struct PlayerView: View {
             .buttonArea()
         }
         .accessibilityLabel("Up next, \(count)")
+    }
+
+    /// With chapters, the bubble opens them. Without, the page tells where they come from and can ask for them.
+    private var noChapters: some View {
+        NavigationLink { ChaptersPage(entries: chapters).followsPhone() } label: {
+            Image(systemName: "book").font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun).buttonArea()
+        }
+        .accessibilityLabel("Chapters")
     }
 
     /// Keeps its place without notes, so that the play button stays in the middle.

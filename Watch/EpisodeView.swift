@@ -2,6 +2,25 @@ import SwiftUI
 import WatchKit
 import YapstractCore
 
+/// How far the iPhone is with the summary of an episode that has none, and a button to ask for it.
+struct SummaryRequest: View {
+    @Environment(PhoneLink.self) private var phone
+    let item: WatchState.Item
+
+    var body: some View {
+        let isAsked = phone.asked.contains(item.id)
+        Text(isAsked ? "Asked your iPhone" : item.status.isEmpty ? "No summary yet" : item.status)
+            .font(.yap(.body)).foregroundStyle(.secondary)
+        if item.canSummarize == true, !isAsked {
+            Button("Yapstract it now", systemImage: "text.bubble.fill") {
+                WKInterfaceDevice.current().play(.click)
+                phone.summarize(item.id)
+            }
+            .font(.yap(.body, .bold))
+        }
+    }
+}
+
 struct EpisodeView: View {
     @Environment(PhoneLink.self) private var phone
     @Environment(WatchPlayer.self) private var player
@@ -118,16 +137,7 @@ struct EpisodeView: View {
         if let overview = item.overview {
             Text(item.longText ?? overview).font(.yap(.body))
         } else {
-            let isAsked = phone.asked.contains(id)
-            Text(isAsked ? "Asked your iPhone" : item.status.isEmpty ? "No summary yet" : item.status)
-                .font(.yap(.body)).foregroundStyle(.secondary)
-            if item.canSummarize == true, !isAsked {
-                Button("Yapstract it now", systemImage: "text.bubble.fill") {
-                    WKInterfaceDevice.current().play(.click)
-                    phone.summarize(id)
-                }
-                .font(.yap(.body, .bold))
-            }
+            SummaryRequest(item: item)
         }
     }
 
