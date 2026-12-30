@@ -29,8 +29,7 @@ import YapstractCore
     func followsPhone() -> some View { environment(\.colorScheme, Theme.isLight ? .light : .dark) }
 
     func page(_ color: Color) -> some View {
-        overlay(alignment: .topTrailing) { ClockCorner().ignoresSafeArea() }
-            .containerBackground(color, for: .navigation)
+        containerBackground(color, for: .navigation)
     }
 
     /// The title of a page, readable on its background.
@@ -39,7 +38,8 @@ import YapstractCore
     }
 }
 
-/// Behind the clock, which is always white and has a place of its own in the corner.
+/// Behind the clock, which is always white and has a place of its own in the corner. It lies on the navigation stack,
+/// not on the pages, so that it stays still when they slide.
 struct ClockCorner: View {
     static let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
     /// The space it takes in the feed. The corner itself ends above the title that other pages have below the clock.

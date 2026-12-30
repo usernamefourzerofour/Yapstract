@@ -46,6 +46,7 @@ struct RootView: View {
                 .navigationDestination(for: Page.self) { EpisodesPage(page: $0) }
                 .episodeDestinations($path)
         }
+        .overlay(alignment: .topTrailing) { ClockCorner().ignoresSafeArea() }
         .overlay(alignment: .bottom) {
             if player.item != nil { MiniPlayer { showsPlayer = true }.ignoresSafeArea(edges: .bottom) }
         }

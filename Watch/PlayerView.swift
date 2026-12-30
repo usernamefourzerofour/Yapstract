@@ -79,6 +79,8 @@ struct PlayerView: View {
     @State private var target: TimeInterval?
     @State private var extras: EpisodeExtras?
     @State private var picture: CGImage?
+    /// False while one of the other pages is open.
+    @State private var isOnPicture = true
 
     var body: some View {
         let chapters = chapters
@@ -107,8 +109,12 @@ struct PlayerView: View {
             .padding(.horizontal, 4).padding(.bottom, 6)
             .ignoresSafeArea(edges: .bottom)
             .containerBackground(for: .navigation) { background }
+            .onAppear { isOnPicture = true }
+            .onDisappear { isOnPicture = false }
             .episodeDestinations($path)
         }
+        // The picture is dark enough for the clock.
+        .overlay(alignment: .topTrailing) { if !isOnPicture { ClockCorner().ignoresSafeArea().transition(.identity) } }
         // The system fills the close button with the tint.
         .tint(Theme.brown)
         // For the close button, on the dark picture. The other pages follow the iPhone.
