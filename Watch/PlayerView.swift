@@ -93,12 +93,11 @@ struct PlayerView: View {
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
                         queue
-                        noChapters
-                        episode
+                        chapterList
                     }
-                    .frame(maxWidth: 160, maxHeight: 30)
+                    .frame(maxWidth: 120, maxHeight: 30)
                 } else {
-                    HStack(spacing: 0) { queue; back; PlayButton(size: 44, isOnPicture: true); forward; episode }.font(.title3)
+                    HStack(spacing: 0) { queue; back; PlayButton(size: 44, isOnPicture: true); forward; chapterList }.font(.title3)
                 }
             }
             .overlay(alignment: .top) { VolumeControl() }
@@ -243,20 +242,12 @@ struct PlayerView: View {
         .accessibilityLabel("Up next, \(count)")
     }
 
-    /// With chapters, the bubble opens them. Without, the page tells where they come from and can ask for them.
-    private var noChapters: some View {
+    /// Without chapters, the page tells where they come from and can ask for them.
+    private var chapterList: some View {
         NavigationLink { ChaptersPage(entries: chapters).followsPhone() } label: {
             Image(systemName: "book").font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun).buttonArea()
         }
         .accessibilityLabel("Chapters")
-    }
-
-    /// The episode's page, with the summary, the chapters and the show notes.
-    private var episode: some View {
-        Button { if let item = player.item { path.append(item) } } label: {
-            Image(systemName: "info.circle").font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun).buttonArea()
-        }
-        .accessibilityLabel("About this episode")
     }
 
     // MARK: Timeline
