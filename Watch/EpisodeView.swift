@@ -97,7 +97,7 @@ struct EpisodeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // The largest that does not break the longest word of the title.
+            // The largest that does not break a word of the title.
             ViewThatFits(in: .horizontal) {
                 if !isSmall { title(.title3, artwork: 44) }
                 title(.title3, artwork: 30)
@@ -132,7 +132,8 @@ struct EpisodeView: View {
         let words = item.title.split(whereSeparator: \.isWhitespace)
         return HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(words.max { $0.count < $1.count } ?? "").lineLimit(1).fixedSize().frame(height: 0).hidden()
+                // As wide as the widest word.
+                ZStack { ForEach(words.indices, id: \.self) { Text(words[$0]).lineLimit(1).fixedSize() } }.frame(height: 0).hidden()
                 Text(item.title).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
             Button(action: openPodcast) { Artwork(url: item.artworkURL, size: artwork) }

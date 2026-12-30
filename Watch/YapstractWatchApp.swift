@@ -97,6 +97,8 @@ struct FeedView: View {
         }
         .accessibilityAction(named: "Refresh") { refresh() }
         .ignoresSafeArea(edges: .top)
+        // It would blur the buttons at the top.
+        .scrollEdgeEffectHidden(for: .top)
         .page(Theme.feed)
     }
 
