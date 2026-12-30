@@ -100,12 +100,12 @@ struct PlayerView: View {
             .padding(.horizontal, 4).padding(.bottom, 6)
             .ignoresSafeArea(edges: .bottom)
             .containerBackground(for: .navigation) { background }
-            .environment(\.colorScheme, .dark)
             .episodeDestinations($path)
         }
         // The system fills the close button with the tint.
         .tint(Theme.brown)
-        .followsPhone()
+        // For the close button, on the dark picture. The other pages follow the iPhone.
+        .environment(\.colorScheme, .dark)
         .onChange(of: player.item == nil) { _, ended in if ended { dismiss() } }
         .task(id: player.item?.artworkURL) { picture = await ArtworkCache.shared.image(for: player.item?.artworkURL, pixels: 500) }
         .task(id: player.item?.id) {
@@ -177,7 +177,7 @@ struct PlayerView: View {
     private func bubble(_ chapters: [ChapterList.Entry], lines: Int) -> some View {
         let current = chapters.last { ($0.start ?? 0) <= time }
         let shown = current ?? chapters[0]
-        return NavigationLink { ChaptersPage(entries: chapters) } label: {
+        return NavigationLink { ChaptersPage(entries: chapters).followsPhone() } label: {
             HStack(spacing: 4) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(current == nil ? "NEXT" : "NOW") · \(TimeText.clock(shown.start ?? 0))")
@@ -219,7 +219,7 @@ struct PlayerView: View {
 
     private var queue: some View {
         let count = phone.state.queue?.count ?? 0
-        return NavigationLink { EpisodesPage(page: .queue) } label: {
+        return NavigationLink { EpisodesPage(page: .queue).followsPhone() } label: {
             HStack(spacing: 2) {
                 Image(systemName: "text.line.first.and.arrowtriangle.forward")
                 if count > 0 { Text(count, format: .number).monospacedDigit() }
@@ -233,7 +233,7 @@ struct PlayerView: View {
     /// Keeps its place without notes, so that the play button stays in the middle.
     private var notes: some View {
         let text = extras?.notes ?? ""
-        return NavigationLink { NotesPage(text: text) } label: {
+        return NavigationLink { NotesPage(text: text).followsPhone() } label: {
             Image(systemName: "doc.plaintext").font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun).buttonArea()
         }
         .accessibilityLabel("Show notes")

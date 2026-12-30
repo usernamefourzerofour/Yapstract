@@ -58,7 +58,6 @@ struct FeedView: View {
     @Environment(PhoneLink.self) private var phone
     @Environment(WatchDownloads.self) private var downloads
     let open: (Page) -> Void
-    @State private var isTouched = false
     @State private var isRefreshing = false
     @State private var hasFailed = false
 
@@ -86,10 +85,10 @@ struct FeedView: View {
             }
         }
         .roomForMiniPlayer()
-        // `refreshable` has no gesture on the watch.
-        .onScrollPhaseChange { _, phase in isTouched = phase == .interacting }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -30 } action: { _, isPulled in
-            if isPulled, isTouched { refresh() }
+        // `refreshable` has no gesture on the watch, and a list there does not report its scroll phases.
+        // The distance is more than the list bounces when it is scrolled to the top.
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -40 } action: { _, isPulled in
+            if isPulled { refresh() }
         }
         .accessibilityAction(named: "Refresh") { refresh() }
         .page(Theme.feed)
@@ -174,9 +173,9 @@ struct PodcastLink: Hashable {
 extension View {
     func episodeDestinations(_ path: Binding<NavigationPath>) -> some View {
         navigationDestination(for: WatchState.Item.self) { item in
-            EpisodeView(id: item.id, fallback: item) { path.wrappedValue.append(PodcastLink(episode: item)) }
+            EpisodeView(id: item.id, fallback: item) { path.wrappedValue.append(PodcastLink(episode: item)) }.followsPhone()
         }
-        .navigationDestination(for: PodcastLink.self) { PodcastPage(episode: $0.episode) }
+        .navigationDestination(for: PodcastLink.self) { PodcastPage(episode: $0.episode).followsPhone() }
     }
 }
 
