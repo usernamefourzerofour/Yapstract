@@ -1,5 +1,6 @@
 import ImageIO
 import SwiftUI
+import WatchKit
 import YapstractCore
 
 /// The iPhone app's look, in sizes for the watch, and light when the iPhone app is. In the dark, the pages are
@@ -27,20 +28,28 @@ import YapstractCore
     /// The colours of text and symbols. The watch itself is always dark.
     func followsPhone() -> some View { environment(\.colorScheme, Theme.isLight ? .light : .dark) }
 
-    /// The clock is always white and the title yellow, so the top stays dark in the light look too.
     func page(_ color: Color) -> some View {
-        overlay {
-            if Theme.isLight {
-                GeometryReader { area in
-                    Theme.ink.frame(height: area.safeAreaInsets.top)
-                        // Out to the edges of the screen.
-                        .padding(.horizontal, -20)
-                        .offset(y: -area.safeAreaInsets.top)
-                }
-                .allowsHitTesting(false)
-            }
-        }
-        .containerBackground(color, for: .navigation)
+        overlay(alignment: .topTrailing) { ClockCorner().ignoresSafeArea() }
+            .containerBackground(color, for: .navigation)
+    }
+
+    /// The title of a page, readable on its background.
+    func pageTitle(_ title: String) -> some View {
+        navigationTitle { Text(title).foregroundStyle(Theme.isLight ? Theme.ink : Theme.sun) }
+    }
+}
+
+/// Behind the clock, which is always white and has a place of its own in the corner.
+struct ClockCorner: View {
+    private static let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
+    static let size = isSmall ? CGSize(width: 62, height: 30) : CGSize(width: 74, height: 42)
+
+    var body: some View {
+        UnevenRoundedRectangle(bottomLeadingRadius: 14, style: .continuous)
+            .fill(Theme.isLight ? Theme.ink : .black)
+            .frame(width: Self.size.width, height: Self.size.height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

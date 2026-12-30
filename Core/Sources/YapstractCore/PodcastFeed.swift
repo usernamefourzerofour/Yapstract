@@ -32,7 +32,8 @@ public struct PodcastFeed: Codable, Equatable, Sendable {
         return episodes.prefix(latest == nil ? 1 : 5).map { episode in
             (WatchState.Item(id: episode.id(in: url), title: episode.title, podcast: feed.title.isEmpty ? url.host() ?? "" : feed.title,
                              status: "Yapstracts when your iPhone is nearby", overview: nil, keyPoints: [], audioURL: episode.audioURL,
-                             artworkURL: feed.artworkURL, published: episode.published, duration: episode.duration, isFavorite: isFavorite), episode)
+                             artworkURL: feed.artworkURL, published: episode.published, duration: episode.duration, isFavorite: isFavorite,
+                             canSummarize: true), episode)
         }
     }
 

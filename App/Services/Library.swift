@@ -409,7 +409,7 @@ final class Library {
         if episode.localFile != nil || episode.transcriptData != nil {
             episode.stage = .waiting
             save()
-            Processor.shared.start()
+            Processor.shared.start(isAwake: !automatic)
         } else {
             episode.stage = .downloading
             save()

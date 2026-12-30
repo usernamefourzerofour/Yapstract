@@ -49,7 +49,7 @@ struct ChaptersPage: View {
             .onAppear { if let current { list.scrollTo(current, anchor: .center) } }
         }
         .page(Theme.paper)
-        .navigationTitle("Chapters")
+        .pageTitle("Chapters")
     }
 }
 
@@ -67,6 +67,6 @@ struct NotesPage: View {
         }
         .roomForMiniPlayer()
         .page(Theme.paper)
-        .navigationTitle("Show notes")
+        .pageTitle("Show notes")
     }
 }

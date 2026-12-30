@@ -16,6 +16,7 @@ struct YapstractApp: App {
             switch phase {
             case .active:
                 Processor.shared.start()
+                Processor.shared.continueWhenOpened()
                 Task { await Library.shared.refresh() }
             case .background:
                 Processor.shared.enterBackground()

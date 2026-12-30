@@ -120,7 +120,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
                                status: episode.statusText, overview: summary?.overview, keyPoints: points,
                                audioURL: episode.audioURL, position: episode.position, artworkURL: episode.podcast?.artworkURL,
                                published: episode.published, duration: episode.duration, isFavorite: episode.podcast?.isFavorite,
-                               longText: summary?.details)
+                               longText: summary?.details, canSummarize: episode.canSummarize)
     }
 
     /// For the podcast's page on the watch.
@@ -175,6 +175,9 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         case .save(let id), .unsave(let id):
             Library.shared.episode(id: id)?.isSaved = command == .save(id: id)
             Library.shared.save()
+        case .summarize(let id):
+            // It may have been asked for twice, or be ready by now.
+            if let episode = Library.shared.episode(id: id), episode.canSummarize { Library.shared.download(episode) }
         }
     }
 

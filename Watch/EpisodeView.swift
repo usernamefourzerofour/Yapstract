@@ -50,7 +50,7 @@ struct EpisodeView: View {
         }
         .roomForMiniPlayer()
         .page(Theme.paper)
-        .navigationTitle(item.podcast)
+        .pageTitle(item.podcast)
         .task {
             extras = phone.storedExtras(of: id)
             // Again when it is there already: the iPhone may have found chapters since.
@@ -118,7 +118,16 @@ struct EpisodeView: View {
         if let overview = item.overview {
             Text(item.longText ?? overview).font(.yap(.body))
         } else {
-            Text(item.status.isEmpty ? "No summary yet" : item.status).font(.yap(.body)).foregroundStyle(.secondary)
+            let isAsked = phone.asked.contains(id)
+            Text(isAsked ? "Asked your iPhone" : item.status.isEmpty ? "No summary yet" : item.status)
+                .font(.yap(.body)).foregroundStyle(.secondary)
+            if item.canSummarize == true, !isAsked {
+                Button("Yapstract it now", systemImage: "text.bubble.fill") {
+                    WKInterfaceDevice.current().play(.click)
+                    phone.summarize(id)
+                }
+                .font(.yap(.body, .bold))
+            }
         }
     }
 

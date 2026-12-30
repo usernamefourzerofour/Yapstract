@@ -58,9 +58,11 @@ final class Processor {
     }
 
     /// Starts as much of the waiting work as fits. Automatic work waits when the phone has to save power.
-    func start() {
+    /// `isAwake` when iOS has just woken the app for something the user has asked for, such as from the watch: the work then
+    /// uses the short time there is, and the rest waits.
+    func start(isAwake: Bool = false) {
         guard !isPaused else { return }
-        guard mayRun else { return scheduleBackgroundWork() }
+        guard mayRun || isAwake else { return scheduleBackgroundWork() }
         isStopped = false
         let waiting = Library.shared.episodes(in: [.waiting])
             .filter { running[$0.id] == nil && (!$0.isAutomaticDownload || Power.shared.allowsAutomaticWork) }
@@ -295,9 +297,20 @@ final class Processor {
     /// Asks iOS to let the work the user has just started go on when they leave the app. iOS shows the progress.
     func continueInBackground(_ episode: Episode) {
         guard !isContinued else { return }
+        // iOS only accepts this while the app is open.
+        guard !isInBackground else { return UserDefaults.standard.set(true, forKey: Self.continuesKey) }
         let request = BGContinuedProcessingTaskRequest(identifier: Self.continueID, title: Self.continueTitle, subtitle: episode.title)
         // Fails in the Simulator. The work then only runs while the app is open, or when iOS finds time for it.
         do { try BGTaskScheduler.shared.submit(request) } catch { print("The work cannot go on in the background: \(error)") }
+    }
+
+    private static let continuesKey = "continuesWhenOpened"
+
+    /// For what the user asked for on the watch while the app was closed.
+    func continueWhenOpened() {
+        guard UserDefaults.standard.bool(forKey: Self.continuesKey) else { return }
+        UserDefaults.standard.set(false, forKey: Self.continuesKey)
+        if let episode = Library.shared.episodes(in: Self.unfinished).first(where: { !$0.isAutomaticDownload }) { continueInBackground(episode) }
     }
 
     private static let continueTitle = "Yapping it down"

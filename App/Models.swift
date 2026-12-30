@@ -142,6 +142,16 @@ final class Episode {
         stage == .transcribing || stage == .summarizing ? Processor.shared.progress(of: id) : nil
     }
 
+    /// The user can ask for the summary, or for one that waits its turn to be made now.
+    var canSummarize: Bool {
+        guard summaryData == nil else { return false }
+        return switch stage {
+        case .new, .failed, .done: true
+        case .downloading, .waiting: isAutomaticDownload
+        case .transcribing, .summarizing: false
+        }
+    }
+
     /// Waits for the charger, or for Low Power Mode to end.
     @MainActor var isWaitingForPower: Bool {
         guard isAutomaticDownload else { return false }

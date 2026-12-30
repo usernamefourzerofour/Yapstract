@@ -414,6 +414,16 @@ private let sample = """
         #expect(data.count <= 50_000 && read.items.count == 10 && read.queue?.first?.id == "100")
     }
 
+    @Test func askingForASummaryKeepsTheEpisode() throws {
+        let command = WatchCommand.summarize(id: "a")
+        #expect(try JSONDecoder().decode(WatchCommand.self, from: JSONEncoder().encode(command)) == command && command.episode == "a")
+        let item = WatchState.Item(id: "a", title: "a", podcast: "P", status: "", overview: nil, keyPoints: [], canSummarize: true)
+        var state = WatchState(items: [item])
+        state.apply(command)
+        #expect(state == WatchState(items: [item]))
+        #expect(try JSONDecoder().decode(WatchState.self, from: state.encoded()).items.first?.canSummarize == true)
+    }
+
     @Test func savedChangesShowAtOnce() {
         let item = { (id: String) in WatchState.Item(id: id, title: id, podcast: "P", status: "", overview: nil, keyPoints: []) }
         var state = WatchState(items: ["a", "b"].map(item))

@@ -63,6 +63,18 @@ struct FeedView: View {
 
     var body: some View {
         List {
+            // Next to the clock.
+            HStack(spacing: 4) {
+                pageButton("Up next", "text.line.first.and.arrowtriangle.forward", phone.state.queue?.count ?? 0, .queue)
+                pageButton("Saved", "bookmark.fill", phone.state.savedCount ?? phone.state.saved?.count ?? 0, .saved)
+                pageButton("On this watch", "arrow.down.circle.fill", downloads.downloads.count, .downloads)
+            }
+            // The corner of the screen is round.
+            .padding(.leading, 14)
+            .padding(.trailing, ClockCorner.size.width + 4)
+            .frame(height: ClockCorner.size.height, alignment: .bottom)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
             if isRefreshing || hasFailed {
                 HStack(spacing: 6) {
                     if isRefreshing { ProgressView().frame(width: 22, height: 22) }
@@ -71,13 +83,6 @@ struct FeedView: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
             }
-            HStack(spacing: 8) {
-                pageButton("Up next", "text.line.first.and.arrowtriangle.forward", phone.state.queue?.count ?? 0, .queue)
-                pageButton("Saved", "bookmark.fill", phone.state.savedCount ?? phone.state.saved?.count ?? 0, .saved)
-                pageButton("On this watch", "arrow.down.circle.fill", downloads.downloads.count, .downloads)
-            }
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
             BubbleRows(items: phone.state.items)
             if phone.state.items.isEmpty {
                 Text("Open Yapstract on your iPhone to add podcasts.").font(.yap(.body)).foregroundStyle(.secondary)
@@ -91,8 +96,8 @@ struct FeedView: View {
             if isPulled { refresh() }
         }
         .accessibilityAction(named: "Refresh") { refresh() }
+        .ignoresSafeArea(edges: .top)
         .page(Theme.feed)
-        .navigationTitle("Feed")
     }
 
     private func refresh() {
@@ -110,13 +115,14 @@ struct FeedView: View {
 
     private func pageButton(_ title: String, _ image: String, _ count: Int, _ page: Page) -> some View {
         Button { open(page) } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 Image(systemName: image)
                 if count > 0 { Text(count, format: .number).monospacedDigit() }
             }
-            .font(.yap(.footnote, .heavy))
+            .font(.yap(.caption, .heavy))
+            .lineLimit(1).minimumScaleFactor(0.6)
             .foregroundStyle(Theme.accent)
-            .frame(maxWidth: .infinity, minHeight: 38)
+            .frame(maxWidth: .infinity, minHeight: ClockCorner.size.height - 10)
             .background(Theme.bubble, in: .capsule)
         }
         .buttonStyle(.plain)
@@ -134,7 +140,7 @@ struct EpisodesPage: View {
         List { BubbleRows(items: items) }
             .roomForMiniPlayer()
             .page(Theme.feed)
-            .navigationTitle(title)
+            .pageTitle(title)
             .overlay {
                 if items.isEmpty { ContentUnavailableView(empty.0, systemImage: empty.1, description: Text(empty.2)) }
             }

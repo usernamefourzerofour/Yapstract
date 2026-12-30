@@ -104,6 +104,10 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
         let response = downloadTask.response as? HTTPURLResponse
         MainActor.assumeIsolated {
             guard let episode = Library.shared.episode(id: id) else { return }
+            defer {
+                Library.shared.save()
+                Processor.shared.start(isAwake: !episode.isAutomaticDownload)
+            }
             do {
                 if let response, !(200..<300).contains(response.statusCode) { throw URLError(.badServerResponse) }
                 let type = (episode.audioURL.pathExtension.isEmpty ? "mp3" : episode.audioURL.pathExtension).lowercased()
@@ -116,8 +120,6 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
             } catch {
                 episode.fail(error)
             }
-            Library.shared.save()
-            Processor.shared.start()
         }
     }
 

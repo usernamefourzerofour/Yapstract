@@ -13,6 +13,9 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     /// Played on this watch since the app started.
     @MainActor private(set) var finished: Set<String> = []
 
+    /// The episodes whose summary was asked for here, until the iPhone has started on them.
+    @MainActor private(set) var asked: Set<String> = []
+
     override init() {
         super.init()
         WCSession.default.delegate = self
@@ -52,6 +55,15 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
 
     @MainActor func setSaved(_ isSaved: Bool, _ item: WatchState.Item) {
         change(isSaved ? .save(id: item.id) : .unsave(id: item.id), item, replacing: "saved " + item.id)
+    }
+
+    /// A message wakes the iPhone at once. When it is away, the system brings it the request later.
+    @MainActor func summarize(_ id: String) {
+        guard let data = try? JSONEncoder().encode(WatchCommand.summarize(id: id)) else { return }
+        asked.insert(id)
+        WCSession.default.sendMessage(["command": data], replyHandler: { _ in }) { _ in
+            self.transfer(data, replacing: "summary " + id)
+        }
     }
 
     @MainActor private func change(_ command: WatchCommand, _ item: WatchState.Item, replacing key: String) {
@@ -135,6 +147,7 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         Task { @MainActor in
             if new.isPlaying, !state.isPlaying { WatchPlayer.shared.pause() }
             state = new
+            asked = asked.filter { new.item($0).map { $0.canSummarize == true } ?? true }
             state.add(WatchFeeds.shared.found)
             waiting.forEach { state.apply($0) }
             WatchPlayer.shared.followPhone()

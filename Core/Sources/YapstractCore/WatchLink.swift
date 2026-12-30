@@ -18,10 +18,13 @@ public struct WatchState: Codable, Equatable, Sendable {
         public var isFavorite: Bool?
         /// The long text of the summary. Left out where there is no room for it.
         public var longText: String?
+        /// Has no summary, and the iPhone would start on one if the watch asks for it.
+        public var canSummarize: Bool?
 
         public init(id: String, title: String, podcast: String, status: String, overview: String?, keyPoints: [KeyPoint],
                     audioURL: URL? = nil, position: TimeInterval? = nil, artworkURL: URL? = nil, published: Date? = nil,
-                    duration: TimeInterval? = nil, isFavorite: Bool? = nil, longText: String? = nil) {
+                    duration: TimeInterval? = nil, isFavorite: Bool? = nil, longText: String? = nil,
+                    canSummarize: Bool? = nil) {
             self.id = id
             self.title = title
             self.podcast = podcast
@@ -35,6 +38,7 @@ public struct WatchState: Codable, Equatable, Sendable {
             self.duration = duration
             self.isFavorite = isFavorite
             self.longText = longText
+            self.canSummarize = canSummarize
         }
     }
 
@@ -177,12 +181,15 @@ public enum WatchCommand: Codable, Equatable, Sendable {
     case unqueue(id: String)
     case save(id: String)
     case unsave(id: String)
+    /// Make the summary now, whatever the settings say about power and Wi-Fi.
+    case summarize(id: String)
 
     /// The episode it is about, if any.
     public var episode: String? {
         switch self {
         case .pause: nil
-        case .progress(let id, _), .finished(let id), .queue(let id), .unqueue(let id), .save(let id), .unsave(let id): id
+        case .progress(let id, _), .finished(let id), .queue(let id), .unqueue(let id), .save(let id), .unsave(let id),
+             .summarize(let id): id
         }
     }
 }
