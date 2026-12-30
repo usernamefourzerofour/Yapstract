@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchKit
 import YapstractCore
 
 @main
@@ -47,9 +48,20 @@ struct FeedView: View {
     @Environment(PhoneLink.self) private var phone
     @Environment(WatchDownloads.self) private var downloads
     let open: (Page) -> Void
+    @State private var isTouched = false
+    @State private var isRefreshing = false
+    @State private var hasFailed = false
 
     var body: some View {
         List {
+            if isRefreshing || hasFailed {
+                HStack(spacing: 6) {
+                    if isRefreshing { ProgressView().frame(width: 22, height: 22) }
+                    Text(isRefreshing ? "Listening for new yap" : "Cannot reach your iPhone").font(.yap(.footnote, .bold))
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
             HStack(spacing: 8) {
                 pageButton("Up next", "text.line.first.and.arrowtriangle.forward", phone.state.queue?.count ?? 0, .queue)
                 pageButton("Saved", "bookmark.fill", phone.state.savedCount ?? phone.state.saved?.count ?? 0, .saved)
@@ -64,8 +76,27 @@ struct FeedView: View {
             }
         }
         .roomForMiniPlayer()
+        // `refreshable` has no gesture on the watch.
+        .onScrollPhaseChange { _, phase in isTouched = phase == .interacting }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -30 } action: { _, isPulled in
+            if isPulled, isTouched { refresh() }
+        }
+        .accessibilityAction(named: "Refresh") { refresh() }
         .page(Theme.feed)
         .navigationTitle("Feed")
+    }
+
+    private func refresh() {
+        guard !isRefreshing else { return }
+        WKInterfaceDevice.current().play(.click)
+        withAnimation { (isRefreshing, hasFailed) = (true, false) }
+        Task {
+            let isDone = await phone.refresh()
+            withAnimation { (isRefreshing, hasFailed) = (false, !isDone) }
+            guard !isDone else { return }
+            try? await Task.sleep(for: .seconds(4))
+            withAnimation { hasFailed = false }
+        }
     }
 
     private func pageButton(_ title: String, _ image: String, _ count: Int, _ page: Page) -> some View {

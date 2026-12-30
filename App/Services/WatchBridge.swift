@@ -1,6 +1,7 @@
 import Foundation
 import YapstractCore
 import SwiftData
+import UIKit
 import WatchConnectivity
 
 /// Sends the feed with summaries to the watch and carries out what the watch asks for.
@@ -36,6 +37,16 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     @MainActor private func send() async {
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        do {
+            let data = try await Self.encode(Self.state())
+            guard !Task.isCancelled, session.activationState == .activated else { return }
+            try session.updateApplicationContext(["state": data])
+        } catch {
+            print("Watch update failed: \(error)")
+        }
+    }
+
+    @MainActor private static func state() -> WatchState {
         var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed && !$0.isHidden },
                                                   sortBy: [SortDescriptor(\.published, order: .reverse)])
         descriptor.fetchLimit = 100
@@ -53,18 +64,11 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         var savedDescriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.isSaved }, sortBy: [SortDescriptor(\.published, order: .reverse)])
         savedDescriptor.fetchLimit = 20
         let saved = items((try? Library.shared.context.fetch(savedDescriptor)) ?? [])
-        let state = WatchState(items: episodes.map(Self.item), nowPlaying: Player.shared.episode.map(Self.item),
-                               isPlaying: Player.shared.isPlaying, rate: Player.shared.rate,
-                               queue: queue, saved: saved,
-                               savedCount: try? Library.shared.context.fetchCount(FetchDescriptor<Episode>(predicate: #Predicate { $0.isSaved })),
-                               isLight: isLight)
-        do {
-            let data = try await Self.encode(state)
-            guard !Task.isCancelled, session.activationState == .activated else { return }
-            try session.updateApplicationContext(["state": data])
-        } catch {
-            print("Watch update failed: \(error)")
-        }
+        return WatchState(items: episodes.map(Self.item), nowPlaying: Player.shared.episode.map(Self.item),
+                          isPlaying: Player.shared.isPlaying, rate: Player.shared.rate,
+                          queue: queue, saved: saved,
+                          savedCount: try? Library.shared.context.fetchCount(FetchDescriptor<Episode>(predicate: #Predicate { $0.isSaved })),
+                          isLight: shared.isLight)
     }
 
     @concurrent private static func encode(_ state: WatchState) async throws -> Data {
@@ -88,6 +92,27 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         let episodes = (Library.shared.episode(id: id)?.podcast?.episodes ?? []).filter { !$0.isPlayed && !$0.isHidden }
             .sorted { $0.published > $1.published }.prefix(20)
         return (try? await encode(WatchState(items: episodes.map(item)))) ?? Data()
+    }
+
+    /// Show notes and chapters, for an episode's page on the watch.
+    @MainActor private static func extras(ofEpisodeWith id: String) async -> Data {
+        guard let episode = Library.shared.episode(id: id) else { return Data() }
+        await ChapterLoader.load(for: episode)
+        guard !episode.isDeleted, episode.modelContext != nil else { return Data() }
+        return (try? EpisodeExtras(notes: episode.notes, chapters: episode.chapterList(with: episode.chapters)).encoded()) ?? Data()
+    }
+
+    /// Looks for new episodes when the feed is pulled down on the watch, which wakes this app in the background.
+    /// Answers with what there is after 20 seconds, as iOS does not keep the app awake much longer.
+    @MainActor private static func refresh() async -> Data {
+        let id = UIApplication.shared.beginBackgroundTask()
+        defer { UIApplication.shared.endBackgroundTask(id) }
+        Task { await Library.shared.refresh() }
+        for _ in 0..<40 {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Library.shared.isRefreshing { break }
+        }
+        return (try? await encode(state())) ?? Data()
     }
 
     @MainActor private func perform(_ command: WatchCommand) {
@@ -120,6 +145,10 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         Task { @MainActor in
             if let id = message["podcastOf"] as? String {
                 replyHandler(["state": await Self.latestEpisodes(ofPodcastWith: id)])
+            } else if let id = message["extrasOf"] as? String {
+                replyHandler(["extras": await Self.extras(ofEpisodeWith: id)])
+            } else if message["refresh"] != nil {
+                replyHandler(["state": await Self.refresh()])
             } else {
                 receive(message)
                 replyHandler([:])

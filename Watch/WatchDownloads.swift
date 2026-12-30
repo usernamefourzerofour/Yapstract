@@ -57,6 +57,8 @@ final class WatchDownloads: NSObject {
         downloads.append(Download(item: item))
         save()
         request(item)
+        // For when the iPhone is away.
+        Task { await PhoneLink.shared.loadExtras(of: item.id) }
     }
 
     /// Deletes the audio, or stops the download.

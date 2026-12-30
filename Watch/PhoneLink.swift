@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import YapstractCore
@@ -58,13 +59,43 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         transfer(data, replacing: key)
     }
 
-    /// The podcast's latest episodes from the iPhone, or nil when it is away.
-    nonisolated func episodes(ofPodcastWith id: String) async -> [WatchState.Item]? {
-        let data: Data? = await withCheckedContinuation { answer in
-            WCSession.default.sendMessage(["podcastOf": id]) { answer.resume(returning: $0["state"] as? Data) }
+    /// The part of the iPhone's answer with this name, or nil when it is away.
+    private nonisolated func ask(_ message: [String: Any], for key: String) async -> Data? {
+        await withCheckedContinuation { answer in
+            WCSession.default.sendMessage(message) { answer.resume(returning: $0[key] as? Data) }
                 errorHandler: { _ in answer.resume(returning: nil) }
         }
-        return data.flatMap { try? JSONDecoder().decode(WatchState.self, from: $0) }?.items
+    }
+
+    /// Lets the iPhone look for new episodes. False when it is away.
+    nonisolated func refresh() async -> Bool {
+        guard let data = await ask(["refresh": true], for: "state"), !data.isEmpty else { return false }
+        receive(["state": data])
+        return true
+    }
+
+    /// Show notes and chapters as the watch last got them, which also works without the iPhone.
+    nonisolated func storedExtras(of id: String) -> EpisodeExtras? {
+        (try? Data(contentsOf: Self.extrasFile(id))).flatMap { try? JSONDecoder().decode(EpisodeExtras.self, from: $0) }
+    }
+
+    /// Show notes and chapters from the iPhone, kept for later. Nil when it is away.
+    @discardableResult
+    nonisolated func loadExtras(of id: String) async -> EpisodeExtras? {
+        guard let data = await ask(["extrasOf": id], for: "extras"),
+              let extras = try? JSONDecoder().decode(EpisodeExtras.self, from: data) else { return nil }
+        try? data.write(to: Self.extrasFile(id), options: .atomic)
+        return extras
+    }
+
+    private nonisolated static func extrasFile(_ id: String) -> URL {
+        let name = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
+        return URL.cachesDirectory.appending(path: "extras-\(name)")
+    }
+
+    /// The podcast's latest episodes from the iPhone, or nil when it is away.
+    nonisolated func episodes(ofPodcastWith id: String) async -> [WatchState.Item]? {
+        await ask(["podcastOf": id], for: "state").flatMap { try? JSONDecoder().decode(WatchState.self, from: $0) }?.items
     }
 
     /// A newer report takes the place of an older one with the same key that has not left the watch yet.

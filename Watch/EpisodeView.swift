@@ -9,6 +9,8 @@ struct EpisodeView: View {
     let id: String
     let fallback: WatchState.Item
     let openPodcast: () -> Void
+    @State private var extras: EpisodeExtras?
+    @State private var isLoading = true
     /// On the 40 and 41 mm watches a large picture would break the words of the title.
     private let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
 
@@ -32,6 +34,16 @@ struct EpisodeView: View {
                 .accessibilityElement(children: .combine)
             }
             .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bubble))
+            if !chapters.isEmpty {
+                Section {
+                    ForEach(chapters, id: \.self) { entry in ChapterRow(entry: entry) { player.play(item, at: $0) } }
+                } header: {
+                    Text("Chapters").font(.yap(.headline, .heavy)).foregroundStyle(.primary).textCase(nil)
+                }
+                .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bubble))
+            }
+            Section { notes }
+                .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bubble))
             Section { actions }
                 .font(.yap(.body, .bold))
                 .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bubble))
@@ -39,6 +51,29 @@ struct EpisodeView: View {
         .roomForMiniPlayer()
         .page(Theme.paper)
         .navigationTitle(item.podcast)
+        .task {
+            extras = phone.storedExtras(of: id)
+            // Again when it is there already: the iPhone may have found chapters since.
+            extras = await phone.loadExtras(of: id) ?? extras
+            isLoading = false
+        }
+    }
+
+    private var chapters: [ChapterList.Entry] { EpisodeExtras.entries(extras, points: item.keyPoints) }
+
+    @ViewBuilder private var notes: some View {
+        if let extras {
+            if extras.notes.isEmpty {
+                Text("No show notes").font(.yap(.body)).foregroundStyle(.secondary)
+            } else {
+                NavigationLink { NotesPage(text: extras.notes) } label: { Label("Show notes", systemImage: "doc.plaintext") }
+                    .font(.yap(.body, .bold))
+            }
+        } else if isLoading {
+            HStack { Text("Show notes").font(.yap(.body, .bold)); Spacer(); ProgressView().frame(width: 24, height: 24) }
+        } else {
+            Text("Show notes need your iPhone nearby.").font(.yap(.footnote)).foregroundStyle(.secondary)
+        }
     }
 
     private var header: some View {
@@ -82,21 +117,6 @@ struct EpisodeView: View {
     @ViewBuilder private var summary: some View {
         if let overview = item.overview {
             Text(item.longText ?? overview).font(.yap(.body))
-            ForEach(item.keyPoints, id: \.self) { point in
-                if let start = point.start {
-                    Button {
-                        player.play(item, at: start)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            TimePill(time: start)
-                            Text(point.text).font(.yap(.body))
-                        }
-                        .padding(.vertical, 4)
-                    }
-                } else {
-                    Text("• " + point.text).font(.yap(.body)).padding(.vertical, 4)
-                }
-            }
         } else {
             Text(item.status.isEmpty ? "No summary yet" : item.status).font(.yap(.body)).foregroundStyle(.secondary)
         }

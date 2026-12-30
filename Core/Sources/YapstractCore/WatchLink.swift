@@ -178,3 +178,43 @@ public enum WatchCommand: Codable, Equatable, Sendable {
     case save(id: String)
     case unsave(id: String)
 }
+
+/// What the watch asks for when an episode is opened, as there is no room for it in `WatchState`.
+public struct EpisodeExtras: Codable, Equatable, Sendable {
+    public var notes: String
+    /// The episode's one list of chapters: the podcast's own, or else the key points. See `ChapterList`.
+    public var chapters: [Chapter]
+    public var isFromPodcast: Bool
+
+    public init(notes: String, chapters: ChapterList) {
+        self.notes = notes
+        self.chapters = chapters.stops.map { Chapter(start: $0.start, title: $0.title) }
+        isFromPodcast = chapters.stops.first?.isFromPodcast ?? false
+    }
+
+    /// WatchConnectivity refuses a message over about 64 KB, so very long notes are cut.
+    public func encoded(maxBytes: Int = 50_000) throws -> Data {
+        var extras = self
+        var length = notes.count
+        while true {
+            let data = try JSONEncoder().encode(extras)
+            if data.count <= maxBytes { return data }
+            if length > 0 {
+                length = length * 3 / 4
+                extras.notes = length > 0 ? notes.prefix(length) + "…" : ""
+            } else if !extras.chapters.isEmpty {
+                extras.chapters.removeLast()
+            } else {
+                return data
+            }
+        }
+    }
+
+    /// What to list for an episode: these chapters, or the key points when the podcast has none or the iPhone has not answered.
+    public static func entries(_ extras: EpisodeExtras?, points: [KeyPoint]) -> [ChapterList.Entry] {
+        if let extras, extras.isFromPodcast || points.isEmpty {
+            return extras.chapters.map { .init(start: $0.start, text: $0.title, isFromPodcast: extras.isFromPodcast) }
+        }
+        return ChapterList(chapters: [], points: points, prefersPodcast: false).entries
+    }
+}

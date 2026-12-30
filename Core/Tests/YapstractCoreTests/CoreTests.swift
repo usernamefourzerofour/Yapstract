@@ -515,3 +515,24 @@ private let sample = """
     let text = Transcript(segments: [.init(start: 0, text: "åb"), .init(start: 1, text: "cd"), .init(start: 2, text: "ef")])
     #expect(text.chunks(maxCharacters: 5) == [.init(start: 0, text: "åb cd"), .init(start: 2, text: "ef")])
 }
+
+@Test func extrasFitInAMessageAndKeepTheChapters() throws {
+    let list = ChapterList(chapters: [Chapter(start: 0, title: "Intro"), Chapter(start: 60, title: "News")], points: [], prefersPodcast: true)
+    let short = EpisodeExtras(notes: "Notes", chapters: list)
+    #expect(try JSONDecoder().decode(EpisodeExtras.self, from: short.encoded()) == short)
+    let data = try EpisodeExtras(notes: String(repeating: "Øl og 👩‍🔬 ", count: 20_000), chapters: list).encoded()
+    let read = try JSONDecoder().decode(EpisodeExtras.self, from: data)
+    #expect(data.count <= 50_000 && read.chapters == short.chapters && read.notes.hasSuffix("…") && read.notes.count > 1_000)
+    #expect(try EpisodeExtras(notes: "Long notes", chapters: list).encoded(maxBytes: 1).count < 60)
+}
+
+@Test func extrasGiveOneListOfChapters() {
+    let points = [KeyPoint(text: "Point", start: 5), KeyPoint(text: "No time", start: nil)]
+    let own = EpisodeExtras(notes: "", chapters: ChapterList(chapters: [Chapter(start: 0, title: "Own")], points: points, prefersPodcast: true))
+    let made = EpisodeExtras(notes: "", chapters: ChapterList(chapters: [], points: points, prefersPodcast: true))
+    #expect(EpisodeExtras.entries(own, points: points).map(\.text) == ["Own"])
+    #expect(EpisodeExtras.entries(made, points: points).map(\.text) == ["Point", "No time"])
+    #expect(EpisodeExtras.entries(made, points: []).map(\.text) == ["Point"])
+    #expect(EpisodeExtras.entries(nil, points: points).map(\.text) == ["Point", "No time"])
+    #expect(EpisodeExtras.entries(nil, points: []).isEmpty)
+}
