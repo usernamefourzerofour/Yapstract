@@ -94,11 +94,11 @@ struct PlayerView: View {
                     HStack(spacing: 6) {
                         queue
                         noChapters
-                        if extras?.notes.isEmpty == false { notes }
+                        episode
                     }
                     .frame(maxWidth: 160, maxHeight: 30)
                 } else {
-                    HStack(spacing: 0) { queue; back; PlayButton(size: 44, isOnPicture: true); forward; notes }.font(.title3)
+                    HStack(spacing: 0) { queue; back; PlayButton(size: 44, isOnPicture: true); forward; episode }.font(.title3)
                 }
             }
             .overlay(alignment: .top) { VolumeControl() }
@@ -251,16 +251,12 @@ struct PlayerView: View {
         .accessibilityLabel("Chapters")
     }
 
-    /// Keeps its place without notes, so that the play button stays in the middle.
-    private var notes: some View {
-        let text = extras?.notes ?? ""
-        return NavigationLink { NotesPage(text: text).followsPhone() } label: {
-            Image(systemName: "doc.plaintext").font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun).buttonArea()
+    /// The episode's page, with the summary, the chapters and the show notes.
+    private var episode: some View {
+        Button { if let item = player.item { path.append(item) } } label: {
+            Image(systemName: "info.circle").font(.yap(.footnote, .heavy)).foregroundStyle(Theme.sun).buttonArea()
         }
-        .accessibilityLabel("Show notes")
-        .opacity(text.isEmpty ? 0 : 1)
-        .disabled(text.isEmpty)
-        .accessibilityHidden(text.isEmpty)
+        .accessibilityLabel("About this episode")
     }
 
     // MARK: Timeline

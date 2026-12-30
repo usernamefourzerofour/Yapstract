@@ -30,7 +30,7 @@ struct EpisodeView: View {
     let openPodcast: () -> Void
     @State private var extras: EpisodeExtras?
     @State private var isLoading = true
-    /// On the 40 and 41 mm watches a large picture would break the words of the title.
+    /// The 40 and 41 mm watches have no room for a large picture.
     private let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
 
     /// The latest version, so a summary that arrives while the page is open shows up.
@@ -97,12 +97,11 @@ struct EpisodeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 8) {
-                Text(item.title).font(.yap(.title3, .black))
-                Spacer(minLength: 0)
-                Button(action: openPodcast) { Artwork(url: item.artworkURL, size: isSmall ? 30 : 44) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.podcast)
+            // The largest that does not break the longest word of the title.
+            ViewThatFits(in: .horizontal) {
+                if !isSmall { title(.title3, artwork: 44) }
+                title(.title3, artwork: 30)
+                title(.body, artwork: 30)
             }
             item.details.font(.yap(.footnote))
             Button {
@@ -121,8 +120,26 @@ struct EpisodeView: View {
             .padding(.top, 2)
         }
         .foregroundStyle(Theme.ink)
-        .padding(.vertical, 8)
-        .listRowBackground(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.sun))
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.sun, in: .rect(cornerRadius: 18, style: .continuous))
+        .listRowInsets(EdgeInsets())
+        // The system darkens the background of a row with buttons when it is touched.
+        .listRowBackground(Color.clear)
+    }
+
+    private func title(_ style: Font.TextStyle, artwork: CGFloat) -> some View {
+        let words = item.title.split(whereSeparator: \.isWhitespace)
+        return HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(words.max { $0.count < $1.count } ?? "").lineLimit(1).fixedSize().frame(height: 0).hidden()
+                Text(item.title).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
+            Button(action: openPodcast) { Artwork(url: item.artworkURL, size: artwork) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.podcast)
+        }
+        .font(.yap(style, .black))
     }
 
     private var isPlaying: Bool { player.isPlaying(id) }
