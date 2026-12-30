@@ -41,7 +41,7 @@ import YapstractCore
 
 /// Behind the clock, which is always white and has a place of its own in the corner.
 struct ClockCorner: View {
-    private static let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
+    static let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
     /// The space it takes in the feed. The corner itself ends above the title that other pages have below the clock.
     static let size = isSmall ? CGSize(width: 62, height: 30) : CGSize(width: 74, height: 42)
 

@@ -118,10 +118,10 @@ struct FeedView: View {
     private func pageButton(_ title: String, _ image: String, _ count: Int, _ page: Page) -> some View {
         Button { open(page) } label: {
             HStack(spacing: 2) {
-                Image(systemName: image)
+                Image(systemName: image).imageScale(ClockCorner.isSmall ? .small : .medium)
                 if count > 0 { Text(count, format: .number).monospacedDigit() }
             }
-            .font(.yap(.caption, .heavy))
+            .font(ClockCorner.isSmall ? .custom("Gabarito", size: 10).weight(.heavy) : .yap(.caption, .heavy))
             .lineLimit(1).minimumScaleFactor(0.6)
             .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity, minHeight: ClockCorner.size.height - 10)
