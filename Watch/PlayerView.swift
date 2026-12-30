@@ -33,8 +33,8 @@ extension View {
 }
 
 extension EnvironmentValues {
-    /// Nil where the player is open already.
-    @Entry var openPlayer: (() -> Void)?
+    /// Set to true to open the player. Nil where it is open already.
+    @Entry var showsPlayer: Binding<Bool>?
 }
 
 private struct MiniPlayerRoom: ViewModifier {
@@ -120,7 +120,7 @@ struct PlayerView: View {
             .onDisappear { isOnPicture = false }
             .episodeDestinations($path)
         }
-        .environment(\.openPlayer, nil)
+        .environment(\.showsPlayer, nil)
         // The picture is dark enough for the clock.
         .overlay(alignment: .topTrailing) { if !isOnPicture { ClockCorner().ignoresSafeArea().transition(.identity) } }
         // The system fills the close button with the tint.

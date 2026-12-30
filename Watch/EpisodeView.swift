@@ -28,7 +28,7 @@ struct EpisodeView: View {
     let id: String
     let fallback: WatchState.Item
     let openPodcast: () -> Void
-    @Environment(\.openPlayer) private var openPlayer
+    @Environment(\.showsPlayer) private var showsPlayer
     @State private var extras: EpisodeExtras?
     @State private var isLoading = true
 
@@ -116,8 +116,8 @@ struct EpisodeView: View {
             HStack(spacing: 6) {
                 playButton
                 // Instead of the mini player, which would cover the button that does the same.
-                if player.item?.id == id, let openPlayer {
-                    Button(action: openPlayer) {
+                if player.item?.id == id, let showsPlayer {
+                    Button { showsPlayer.wrappedValue = true } label: {
                         Image(systemName: "chevron.up").font(.body.bold()).foregroundStyle(Theme.sun)
                             .frame(width: 40, height: 40)
                             .background(Theme.ink, in: .circle)

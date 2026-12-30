@@ -47,7 +47,7 @@ struct RootView: View {
                 .episodeDestinations($path)
         }
         .overlay(alignment: .topTrailing) { ClockCorner().ignoresSafeArea() }
-        .environment(\.openPlayer) { showsPlayer = true }
+        .environment(\.showsPlayer, $showsPlayer)
         .overlay(alignment: .bottom) {
             if let item = player.item, !player.openPages.contains(item.id) { MiniPlayer { showsPlayer = true }.ignoresSafeArea(edges: .bottom) }
         }
