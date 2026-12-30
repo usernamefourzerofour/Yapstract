@@ -197,12 +197,17 @@ struct PodcastPage: View {
     /// From the iPhone. Until it answers, the page has the episodes that the watch knows.
     @State private var latest: [WatchState.Item]?
     @State private var hasFailed = false
+    /// Tapped here, as the iPhone's answer can take a while.
+    @State private var chosen: Bool?
 
     var body: some View {
         List {
             HStack(spacing: 10) {
                 Artwork(url: episode.artworkURL, size: 56)
-                Text(episode.podcast).font(.yap(.headline, .black)).lineLimit(3)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(episode.podcast).font(.yap(.headline, .black)).lineLimit(3)
+                    favouriteButton
+                }
             }
             .listRowBackground(Color.clear)
             BubbleRows(items: items)
@@ -227,10 +232,37 @@ struct PodcastPage: View {
         }
     }
 
+    private var isFavourite: Bool {
+        chosen ?? latest?.first?.isFavorite ?? phone.state.episodes(of: episode.podcast).first?.isFavorite ?? episode.isFavorite ?? false
+    }
+
+    private var favouriteButton: some View {
+        Button {
+            let isOn = !isFavourite
+            WKInterfaceDevice.current().play(.click)
+            withAnimation { chosen = isOn }
+            phone.setFavourite(isOn, episode)
+        } label: {
+            Label("Favourite", systemImage: isFavourite ? "star.fill" : "star")
+                .labelStyle(.titleAndIcon)
+                .font(.yap(.caption, .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(isFavourite ? Theme.onAccent : Theme.accent)
+                .padding(.horizontal, 10).frame(minHeight: 32)
+                .background(isFavourite ? Theme.accent : Theme.bubble, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isFavourite ? .isSelected : [])
+    }
+
     private var items: [WatchState.Item] {
         (latest ?? WatchState(items: phone.state.episodes(of: episode.podcast) + downloads.downloads.map(\.item) + [episode])
             .episodes(of: episode.podcast))
             .filter { !phone.finished.contains($0.id) }
+            .map { item in
+                var item = item
+                item.isFavorite = isFavourite
+                return item
+            }
     }
 }
 

@@ -106,6 +106,10 @@ public struct WatchState: Codable, Equatable, Sendable {
             guard !saved.contains(where: { $0.id == id }), let item = item(id) ?? new else { return }
             saved.insert(item, at: 0)
         case .unsave(let id): saved.removeAll { $0.id == id }
+        case .favourite(let id), .unfavourite(let id):
+            guard let podcast = (item(id) ?? new)?.podcast else { return }
+            setFavourite(command == .favourite(id: id), podcast)
+            return
         case .finished(let id):
             saved.removeAll { $0.id == id }
             queue.removeAll { $0.id == id }
@@ -115,6 +119,18 @@ public struct WatchState: Codable, Equatable, Sendable {
         self.queue = queue
         savedCount = savedCount.map { $0 + saved.count - (self.saved?.count ?? 0) }
         self.saved = saved
+    }
+
+    private mutating func setFavourite(_ isFavourite: Bool, _ podcast: String) {
+        func changed(_ item: Item) -> Item {
+            var item = item
+            if item.podcast == podcast { item.isFavorite = isFavourite }
+            return item
+        }
+        items = items.map(changed)
+        nowPlaying = nowPlaying.map(changed)
+        queue = queue?.map(changed)
+        saved = saved?.map(changed)
     }
 
     /// WatchConnectivity refuses a context over about 64 KB, so first the long texts and then the last episodes are dropped until it fits.
@@ -181,6 +197,9 @@ public enum WatchCommand: Codable, Equatable, Sendable {
     case unqueue(id: String)
     case save(id: String)
     case unsave(id: String)
+    /// The podcast that the episode is from.
+    case favourite(id: String)
+    case unfavourite(id: String)
     /// Make the summary now, whatever the settings say about power and Wi-Fi.
     case summarize(id: String)
 
@@ -189,7 +208,7 @@ public enum WatchCommand: Codable, Equatable, Sendable {
         switch self {
         case .pause: nil
         case .progress(let id, _), .finished(let id), .queue(let id), .unqueue(let id), .save(let id), .unsave(let id),
-             .summarize(let id): id
+             .favourite(let id), .unfavourite(let id), .summarize(let id): id
         }
     }
 }

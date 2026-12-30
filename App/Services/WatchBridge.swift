@@ -175,6 +175,11 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         case .save(let id), .unsave(let id):
             Library.shared.episode(id: id)?.isSaved = command == .save(id: id)
             Library.shared.save()
+        case .favourite(let id), .unfavourite(let id):
+            let isFavourite = command == .favourite(id: id)
+            if let podcast = Library.shared.episode(id: id)?.podcast, podcast.isFavorite != isFavourite {
+                Library.shared.setFavourite(isFavourite, podcast)
+            }
         case .summarize(let id):
             // It may have been asked for twice, or be ready by now.
             if let episode = Library.shared.episode(id: id), episode.canSummarize { Library.shared.download(episode) }

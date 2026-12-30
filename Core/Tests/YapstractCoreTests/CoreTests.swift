@@ -594,3 +594,21 @@ private func day(_ day: Int) -> Date { try! Date("2026-12-0\(day)T08:00:00Z", st
     #expect(data.count <= 60_000 && read.count > 400 && read == Array(feeds.prefix(read.count)))
     #expect(try JSONDecoder().decode([PodcastFeed].self, from: PodcastFeed.encoded(Array(feeds.prefix(3)))).count == 3)
 }
+
+@Test func aFavouriteChosenOnTheWatchCoversThePodcast() throws {
+    func item(_ id: String, _ podcast: String) -> WatchState.Item {
+        .init(id: id, title: id, podcast: podcast, status: "", overview: nil, keyPoints: [], isFavorite: false)
+    }
+    var state = WatchState(items: [item("a", "One"), item("b", "Two")], nowPlaying: item("c", "One"), saved: [item("d", "One")])
+    state.apply(.favourite(id: "a"))
+    #expect(state.items.map(\.isFavorite) == [true, false])
+    #expect(state.nowPlaying?.isFavorite == true)
+    #expect(state.saved?.first?.isFavorite == true)
+    #expect(state.queue == nil)
+    // Asked from an episode that none of the lists has.
+    state.apply(.unfavourite(id: "e"), to: item("e", "One"))
+    #expect(state.items.map(\.isFavorite) == [false, false])
+    let command = WatchCommand.unfavourite(id: "e")
+    #expect(command.episode == "e")
+    #expect(try JSONDecoder().decode(WatchCommand.self, from: JSONEncoder().encode(command)) == command)
+}

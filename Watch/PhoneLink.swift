@@ -57,6 +57,11 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         change(isSaved ? .save(id: item.id) : .unsave(id: item.id), item, replacing: "saved " + item.id)
     }
 
+    /// The podcast that the episode is from.
+    @MainActor func setFavourite(_ isFavourite: Bool, _ item: WatchState.Item) {
+        change(isFavourite ? .favourite(id: item.id) : .unfavourite(id: item.id), item, replacing: "favourite " + item.podcast)
+    }
+
     /// A message wakes the iPhone at once. When it is away, the system brings it the request later.
     @MainActor func summarize(_ id: String) {
         guard let data = try? JSONEncoder().encode(WatchCommand.summarize(id: id)) else { return }
