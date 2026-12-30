@@ -1,3 +1,5 @@
+import AVFoundation
+import Combine
 import SwiftUI
 import WatchKit
 import YapstractCore
@@ -98,7 +100,7 @@ struct PlayerView: View {
                     HStack(spacing: 0) { queue; back; PlayButton(size: 44, isOnPicture: true); forward; notes }.font(.title3)
                 }
             }
-            .overlay(alignment: .topTrailing) { VolumeControl() }
+            .overlay(alignment: .top) { VolumeControl() }
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
             .foregroundStyle(.white)
@@ -310,50 +312,55 @@ private extension View {
     func buttonArea() -> some View { frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect) }
 }
 
-/// The system's volume control, which only shows while the Digital Crown turns.
-/// The control does not tell when it is turned, so between turns the crown is with a view that does, and the first
-/// movement hands it over.
+/// The Digital Crown turns the volume, and a bar next to it shows how loud it is while it changes, as in Apple's own apps.
+/// Only the system's control can set the volume. It has no bar, so it is there unseen and the bar follows the volume.
 private struct VolumeControl: View {
     @State private var control = WKInterfaceVolumeControl(origin: .local)
-    @State private var turns = 0.0
+    @State private var volume = Double(AVAudioSession.sharedInstance().outputVolume)
     @State private var isShown = false
-    @FocusState private var isWaiting: Bool
+    @State private var changes = 0
+    private let isOnLeft = WKInterfaceDevice.current().crownOrientation == .left
 
     var body: some View {
-        Representable(control: control)
-            // Not quite 0, as the system could then take the crown from it.
-            .opacity(isShown ? 1 : 0.02)
-            .animation(.easeOut(duration: 0.2), value: isShown)
-            .allowsHitTesting(false)
-            .frame(width: 34, height: 34)
-            .background {
-                Color.clear
-                    .focusable(!isShown)
-                    .focused($isWaiting)
-                    .focusEffectDisabled()
-                    .digitalCrownRotation($turns, from: -1_000_000, through: 1_000_000, sensitivity: .high, isHapticFeedbackEnabled: false)
-                    .digitalCrownAccessory(.hidden)
-                    .accessibilityHidden(true)
+        Capsule().fill(.white.opacity(0.3))
+            .overlay(alignment: .bottom) {
+                Capsule().fill(.green).frame(height: Self.height * volume)
             }
-            .onChange(of: turns) { isShown = true }
-            .task(id: isShown) {
-                guard isShown else {
-                    while !Task.isCancelled {
-                        // Taps elsewhere take the crown away.
-                        isWaiting = true
-                        try? await Task.sleep(for: .seconds(1))
-                    }
-                    return
-                }
-                isWaiting = false
-                for _ in 0..<6 {
-                    control.focus()
-                    guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
-                }
-                control.resignFocus()
+            .clipShape(.capsule)
+            .frame(width: 6, height: Self.height)
+            .padding(3)
+            .background(.black, in: .capsule)
+            .opacity(isShown ? 1 : 0)
+            .animation(.easeOut(duration: 0.2), value: isShown)
+            .animation(.easeOut(duration: 0.1), value: volume)
+            .background {
+                // Not quite 0, as the system could then take the crown from it.
+                Representable(control: control).frame(width: 34, height: 34).opacity(0.02)
+            }
+            .frame(maxWidth: .infinity, alignment: isOnLeft ? .leading : .trailing)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onReceive(AVAudioSession.sharedInstance().publisher(for: \.outputVolume).removeDuplicates().dropFirst().receive(on: DispatchQueue.main)) {
+                volume = Double($0)
+                changes += 1
+            }
+            .task(id: changes) {
+                guard changes > 0 else { return }
+                isShown = true
+                guard (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
                 isShown = false
             }
+            .task {
+                while !Task.isCancelled {
+                    // Taps elsewhere take the crown away.
+                    control.focus()
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            .onDisappear { control.resignFocus() }
     }
+
+    private static let height: CGFloat = 52
 
     private struct Representable: WKInterfaceObjectRepresentable {
         let control: WKInterfaceVolumeControl
