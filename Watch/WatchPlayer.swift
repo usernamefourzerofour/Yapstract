@@ -15,6 +15,8 @@ final class WatchPlayer {
     /// 0 until the audio is loaded.
     private(set) var duration: TimeInterval = 0
     var failure: String?
+    /// The episodes whose own page is on the screen, which has the buttons of the mini player.
+    var openPages: [String] = []
 
     private let player = AVPlayer()
     private var lastSave = Date.distantPast

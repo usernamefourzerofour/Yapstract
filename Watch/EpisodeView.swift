@@ -28,10 +28,9 @@ struct EpisodeView: View {
     let id: String
     let fallback: WatchState.Item
     let openPodcast: () -> Void
+    @Environment(\.openPlayer) private var openPlayer
     @State private var extras: EpisodeExtras?
     @State private var isLoading = true
-    /// The 40 and 41 mm watches have no room for a large picture.
-    private let isSmall = WKInterfaceDevice.current().screenBounds.height < 220
 
     /// The latest version, so a summary that arrives while the page is open shows up.
     private var item: WatchState.Item {
@@ -67,9 +66,10 @@ struct EpisodeView: View {
                 .font(.yap(.body, .bold))
                 .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bubble))
         }
-        .roomForMiniPlayer()
+        .roomForMiniPlayer(unless: id)
         .page(Theme.paper)
-        .pageTitle(item.podcast)
+        .onAppear { player.openPages.append(id) }
+        .onDisappear { if let index = player.openPages.lastIndex(of: id) { player.openPages.remove(at: index) } }
         .task {
             extras = phone.storedExtras(of: id)
             // Again when it is there already: the iPhone may have found chapters since.
@@ -99,24 +99,33 @@ struct EpisodeView: View {
         VStack(alignment: .leading, spacing: 6) {
             // The largest that does not break a word of the title.
             ViewThatFits(in: .horizontal) {
-                if !isSmall { title(.title3, artwork: 44) }
-                title(.title3, artwork: 30)
-                title(.body, artwork: 30)
+                title(.title3)
+                title(.body)
             }
             item.details.font(.yap(.footnote))
-            Button {
-                player.toggle(item)
-            } label: {
-                HStack {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    Text(playTitle).lineLimit(1).minimumScaleFactor(0.8)
+            Button(action: openPodcast) {
+                HStack(spacing: 8) {
+                    Artwork(url: item.artworkURL, size: 28)
+                    Text(item.podcast).font(.yap(.footnote, .heavy)).lineLimit(2)
                 }
-                .font(.yap(.body, .heavy))
-                .foregroundStyle(Theme.sun)
-                .padding(.horizontal, 14).frame(minHeight: 40)
-                .background(Theme.ink, in: .capsule)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityHint("Opens the podcast")
+            HStack(spacing: 6) {
+                playButton
+                // Instead of the mini player, which would cover the button that does the same.
+                if player.item?.id == id, let openPlayer {
+                    Button(action: openPlayer) {
+                        Image(systemName: "chevron.up").font(.body.bold()).foregroundStyle(Theme.sun)
+                            .frame(width: 40, height: 40)
+                            .background(Theme.ink, in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open the player")
+                }
+            }
             .padding(.top, 2)
         }
         .foregroundStyle(Theme.ink)
@@ -128,17 +137,28 @@ struct EpisodeView: View {
         .listRowBackground(Color.clear)
     }
 
-    private func title(_ style: Font.TextStyle, artwork: CGFloat) -> some View {
-        let words = item.title.split(whereSeparator: \.isWhitespace)
-        return HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) {
-                // As wide as the widest word.
-                ZStack { ForEach(words.indices, id: \.self) { Text(words[$0]).lineLimit(1).fixedSize() } }.frame(height: 0).hidden()
-                Text(item.title).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+    private var playButton: some View {
+        Button {
+            player.toggle(item)
+        } label: {
+            HStack {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                Text(playTitle).lineLimit(1).minimumScaleFactor(0.8)
             }
-            Button(action: openPodcast) { Artwork(url: item.artworkURL, size: artwork) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.podcast)
+            .font(.yap(.body, .heavy))
+            .foregroundStyle(Theme.sun)
+            .padding(.horizontal, 14).frame(minHeight: 40)
+            .background(Theme.ink, in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func title(_ style: Font.TextStyle) -> some View {
+        let words = item.title.split(whereSeparator: \.isWhitespace)
+        return VStack(alignment: .leading, spacing: 0) {
+            // As wide as the widest word.
+            ZStack { ForEach(words.indices, id: \.self) { Text(words[$0]).lineLimit(1).fixedSize() } }.frame(height: 0).hidden()
+            Text(item.title).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .font(.yap(style, .black))
     }

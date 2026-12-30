@@ -28,14 +28,21 @@ struct MiniPlayer: View {
 
 extension View {
     /// Lets the last row of a list scroll clear of the mini player.
-    func roomForMiniPlayer() -> some View { modifier(MiniPlayerRoom()) }
+    /// The page of an episode has no mini player while that episode is in the player.
+    func roomForMiniPlayer(unless id: String? = nil) -> some View { modifier(MiniPlayerRoom(page: id)) }
+}
+
+extension EnvironmentValues {
+    /// Nil where the player is open already.
+    @Entry var openPlayer: (() -> Void)?
 }
 
 private struct MiniPlayerRoom: ViewModifier {
     @Environment(WatchPlayer.self) private var player
+    let page: String?
 
     func body(content: Content) -> some View {
-        content.contentMargins(.bottom, player.item == nil ? nil : 52, for: .scrollContent)
+        content.contentMargins(.bottom, player.item == nil || player.item?.id == page ? nil : 52, for: .scrollContent)
     }
 }
 
@@ -113,6 +120,7 @@ struct PlayerView: View {
             .onDisappear { isOnPicture = false }
             .episodeDestinations($path)
         }
+        .environment(\.openPlayer, nil)
         // The picture is dark enough for the clock.
         .overlay(alignment: .topTrailing) { if !isOnPicture { ClockCorner().ignoresSafeArea().transition(.identity) } }
         // The system fills the close button with the tint.
