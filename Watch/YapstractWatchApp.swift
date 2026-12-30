@@ -196,6 +196,7 @@ struct PodcastPage: View {
     let episode: WatchState.Item
     /// From the iPhone. Until it answers, the page has the episodes that the watch knows.
     @State private var latest: [WatchState.Item]?
+    @State private var hasFailed = false
 
     var body: some View {
         List {
@@ -205,11 +206,25 @@ struct PodcastPage: View {
             }
             .listRowBackground(Color.clear)
             BubbleRows(items: items)
+            if latest == nil {
+                HStack(spacing: 8) {
+                    if !hasFailed { ProgressView().frame(width: 22, height: 22) }
+                    Text(hasFailed ? "Cannot reach your iPhone" : "Digging up older yap").font(.yap(.footnote, .bold))
+                }
+                .foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
         }
         .roomForMiniPlayer()
         .page(Theme.feed)
         // Again after every change, so the page follows what is played and saved.
-        .task(id: phone.state) { latest = await phone.episodes(ofPodcastWith: episode.id) ?? latest }
+        .task(id: phone.state) {
+            hasFailed = false
+            let answer = await phone.episodes(ofPodcastWith: episode.id)
+            // A newer question is on its way when this one was cancelled.
+            if answer != nil || !Task.isCancelled { withAnimation { (latest, hasFailed) = (answer ?? latest, answer == nil) } }
+        }
     }
 
     private var items: [WatchState.Item] {
