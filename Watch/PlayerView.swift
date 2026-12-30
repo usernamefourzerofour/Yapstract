@@ -82,17 +82,18 @@ struct PlayerView: View {
         let chapters = chapters
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
-                words(chapters)
+                // Before the space around the buttons.
+                words(chapters).layoutPriority(1)
                 timeline(chapters)
                 Spacer(minLength: 0)
                 if chapters.isEmpty {
-                    HStack(spacing: 0) { back; PlayButton(size: 56, isOnPicture: true); forward }.font(.title2)
+                    HStack(spacing: 0) { back; PlayButton(size: 50, isOnPicture: true); forward }.font(.title2)
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
                         queue
                         if extras?.notes.isEmpty == false { notes }
                     }
-                    .frame(maxWidth: 120)
+                    .frame(maxWidth: 120, maxHeight: 30)
                 } else {
                     HStack(spacing: 0) { queue; back; PlayButton(size: 44, isOnPicture: true); forward; notes }.font(.title3)
                 }
@@ -147,9 +148,12 @@ struct PlayerView: View {
     /// As much as there is room for: the title goes before the chapter, and both before the podcast's name.
     @ViewBuilder private func words(_ chapters: [ChapterList.Entry]) -> some View {
         if chapters.isEmpty {
-            title(.title3, lines: 2, showsPodcast: true).frame(maxWidth: .infinity, alignment: .leading)
-                // Else the space around the buttons takes the second line.
-                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .vertical) {
+                title(.title3, lines: 2, showsPodcast: true)
+                title(.title3, lines: 1, showsPodcast: true)
+                title(.headline, lines: 1, showsPodcast: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             ViewThatFits(in: .vertical) {
                 words(chapters, titleLines: 2, chapterLines: 2)
