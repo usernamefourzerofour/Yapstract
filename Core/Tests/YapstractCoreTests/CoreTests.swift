@@ -45,6 +45,16 @@ private let sample = """
         #expect(PlainText.from(html: "It&#8217;s &#x1F600; &ldquo;A&amp;B&rdquo; &#39;x&#039; &amp;#39;") == "It’s 😀 “A&B” 'x' &#39;")
     }
 
+    @Test func decodesNamedCharacters() {
+        #expect(PlainText.from(html: "L&aelig;s p&aring; &Oslash;en, caf&eacute; &laquo;&euro;5&raquo; &frac12;") == "Læs på Øen, café «€5» ½")
+        #expect(PlainText.from(html: "&amp;oslash; &unknown; AT&T; a&nbsp;b &AMP") == "&oslash; &unknown; AT&T; a b &AMP")
+        #expect(HTMLEntities.characters.count == 253)
+        let notes = NoteText(html: "<p>H&oslash;r</p> <p>Du finder den <a href=\"https://e.com/?a=1&amp;copy=2\">h&aelig;r</a></p>")
+        #expect(notes.text == "Hør\nDu finder den hær")
+        #expect(notes.links.first?.length == 3)
+        #expect(notes.links.first?.url.absoluteString == "https://e.com/?a=1&copy=2")
+    }
+
     @Test func keepsLinksInNotes() {
         let notes = NoteText(html: """
         <p>😀 See <a class="x" href="https://e.com/?a=1&amp;b=2"><b>the</b> shop</a> &amp; <a href='/local'>here</a></p>

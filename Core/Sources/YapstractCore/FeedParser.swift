@@ -173,26 +173,30 @@ public enum PlainText {
         }
         var result = html.replacingOccurrences(of: "(?i)<br\\s*/?>|</p>|</li>|</div>", with: "\n", options: .regularExpression)
         result = result.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        for (entity, character) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"),
-                                    ("&lsquo;", "‘"), ("&rsquo;", "’"), ("&ldquo;", "“"), ("&rdquo;", "”"),
-                                    ("&ndash;", "–"), ("&mdash;", "—"), ("&hellip;", "…")] {
-            result = result.replacingOccurrences(of: entity, with: character)
-        }
-        result = decodeNumbers(in: result).replacingOccurrences(of: "&amp;", with: "&")
+        result = decodeCharacters(in: result)
+        // The space between two paragraphs in the HTML would else start the next line.
+        result = result.replacingOccurrences(of: "\n[ \t]+", with: "\n", options: .regularExpression)
         result = result.replacingOccurrences(of: "\n\\s*\n+", with: "\n\n", options: .regularExpression)
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Characters written as numbers: "&#8217;" and "&#x2019;".
-    private static func decodeNumbers(in text: String) -> String {
-        guard text.contains("&#"), let pattern = try? NSRegularExpression(pattern: "&#(?:[xX]([0-9a-fA-F]{1,6})|(\\d{1,7}));") else { return text }
-        var result = text
-        for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
-            let number = Range(match.range(at: 1), in: text).flatMap { UInt32(text[$0], radix: 16) }
-                ?? Range(match.range(at: 2), in: text).flatMap { UInt32(text[$0]) }
-            guard let whole = Range(match.range, in: result), let scalar = number.flatMap(Unicode.Scalar.init) else { continue }
-            result.replaceSubrange(whole, with: scalar == "\u{A0}" ? " " : String(Character(scalar)))
+    private static let codes = try? NSRegularExpression(pattern: "&(?:#[xX]([0-9a-fA-F]{1,6})|#(\\d{1,7})|([A-Za-z][A-Za-z0-9]{1,7}));")
+
+    /// Characters written as names or numbers: "&oslash;", "&#8217;" and "&#x2019;". Each is read once, so "&amp;lt;" is "&lt;".
+    private static func decodeCharacters(in text: String) -> String {
+        guard text.utf8.contains(38), let codes else { return text }
+        var result = ""
+        var rest = text.startIndex
+        for match in codes.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            func part(_ index: Int) -> Substring? { Range(match.range(at: index), in: text).map { text[$0] } }
+            let scalar = part(1).flatMap { UInt32($0, radix: 16) }.flatMap(Unicode.Scalar.init)
+                ?? part(2).flatMap { UInt32($0) }.flatMap(Unicode.Scalar.init)
+                ?? part(3).flatMap { HTMLEntities.characters[$0] }
+            guard let scalar, let whole = Range(match.range, in: text) else { continue }
+            result += text[rest..<whole.lowerBound]
+            result.unicodeScalars.append(scalar == "\u{A0}" ? " " : scalar)
+            rest = whole.upperBound
         }
-        return result
+        return result + text[rest...]
     }
 }
