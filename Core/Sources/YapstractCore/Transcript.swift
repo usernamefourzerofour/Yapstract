@@ -29,7 +29,7 @@ public struct Transcript: Codable, Equatable, Sendable {
         var result: [Int] = []
         var from = text.startIndex
         var index = 0
-        while let match = text.range(of: query, options: Self.searchOptions, range: from..<text.endIndex) {
+        while from < text.endIndex, let match = text.range(of: query, options: Self.searchOptions, range: from..<text.endIndex) {
             let offset = text.utf8.distance(from: text.startIndex, to: match.lowerBound)
             while ends[index] <= offset { index += 1 }
             result.append(index)
