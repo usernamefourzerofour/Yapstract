@@ -72,6 +72,8 @@ struct FeedView: View {
     /// Where the searched text is said, by the episode's id.
     @State private var mentions: [String: Transcript.Mention] = [:]
     @State private var isSearching = false
+    /// The text the results are for, when all of them are found.
+    @State private var searched: String?
 
     init(open: @escaping (TranscriptPlaces) -> Void) {
         self.open = open
@@ -87,6 +89,15 @@ struct FeedView: View {
             BubbleRows(episodes: results ?? Library.ranked(episodes), isInFeed: true, mentions: mentions) {
                 open(TranscriptPlaces(episode: $0, text: search.trimmingCharacters(in: .whitespaces)))
             }
+            if isSearching, results?.isEmpty == false {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Searching the transcripts").font(.yap(.subheadline))
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
         }
         .listStyle(.plain)
         .page(Theme.feed)
@@ -98,10 +109,12 @@ struct FeedView: View {
         .task(id: search) {
             let text = search.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else {
-                (results, mentions, isSearching) = (nil, [:], false)
+                (results, mentions, isSearching, searched) = (nil, [:], false, nil)
                 return
             }
-            isSearching = true
+            // The task also runs when the user comes back from a page.
+            guard text != searched else { return isSearching = false }
+            (isSearching, searched) = (true, nil)
             // Waits until the typing pauses.
             guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
             let found = await Library.shared.search(text)
@@ -113,7 +126,7 @@ struct FeedView: View {
                 guard !Task.isCancelled else { return }
                 (results, mentions) = (Library.shared.adding(said.keys, to: found), said)
             }
-            isSearching = false
+            (isSearching, searched) = (false, text)
         }
         .toolbar {
             Button("Up next", systemImage: "text.line.first.and.arrowtriangle.forward") { showsQueue = true }

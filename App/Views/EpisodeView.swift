@@ -11,6 +11,8 @@ struct EpisodeView: View {
     let episode: Episode
     let open: (Podcast) -> Void
     @State private var search: String
+    /// Else the search field is hidden above the page until it is pulled down.
+    private let showsSearch: Bool
     @State private var transcript: Transcript?
     @State private var chapters: [Chapter] = []
     @State private var notes: AttributedString?
@@ -19,6 +21,7 @@ struct EpisodeView: View {
         self.episode = episode
         self.open = open
         _search = State(initialValue: search)
+        showsSearch = !search.isEmpty
     }
 
     var body: some View {
@@ -41,7 +44,7 @@ struct EpisodeView: View {
         .navigationTitle(episode.podcast?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .page()
-        .modifier(TranscriptSearch(isActive: transcript != nil, text: $search))
+        .modifier(TranscriptSearch(isActive: transcript != nil, isAlwaysShown: showsSearch, text: $search))
         .task(id: [episode.notes.hashValue, episode.noteLinksData.hashValue]) { notes = linkedNotes }
         .task(id: episode.transcriptData) {
             let decoded = await Self.decodeTranscript(episode.transcriptData)
@@ -298,9 +301,15 @@ private struct TimedRow: View {
 
 private struct TranscriptSearch: ViewModifier {
     let isActive: Bool
+    let isAlwaysShown: Bool
     @Binding var text: String
 
     func body(content: Content) -> some View {
-        if isActive { content.searchable(text: $text, prompt: "Search the transcript") } else { content }
+        if isActive {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: isAlwaysShown ? .always : .automatic),
+                               prompt: "Search the transcript")
+        } else {
+            content
+        }
     }
 }
