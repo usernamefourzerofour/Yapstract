@@ -29,49 +29,13 @@ public struct Transcript: Codable, Equatable, Sendable {
         var result: [Int] = []
         var from = text.startIndex
         var index = 0
-        while from < text.endIndex, let match = text.range(of: query, options: Self.searchOptions, range: from..<text.endIndex) {
+        while from < text.endIndex, let match = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex) {
             let offset = text.utf8.distance(from: text.startIndex, to: match.lowerBound)
             while ends[index] <= offset { index += 1 }
             result.append(index)
             from = text.utf8.index(text.startIndex, offsetBy: ends[index])
         }
         return result
-    }
-
-    public static let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-
-    /// Where a search text is said, for the list of results.
-    public struct Mention: Equatable, Sendable {
-        /// The first place.
-        public var start: TimeInterval
-        /// The words around it.
-        public var excerpt: String
-        /// The number of segments with the text.
-        public var count: Int
-    }
-
-    public func mention(of query: String, maxCharacters: Int = 120) -> Mention? {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return nil }
-        let found = matches(query)
-        guard let first = found.first else { return nil }
-        let text = segments[first...].prefix(2).map(\.text).joined(separator: " ")
-        return Mention(start: segments[first].start, excerpt: Self.excerpt(of: text, around: query, maxCharacters: maxCharacters),
-                       count: found.count)
-    }
-
-    /// Whole words around the search text, with a third of the room before it.
-    static func excerpt(of text: String, around query: String, maxCharacters: Int) -> String {
-        guard text.count > maxCharacters, let match = text.range(of: query, options: searchOptions) else { return text }
-        let room = max(0, maxCharacters - text.distance(from: match.lowerBound, to: match.upperBound))
-        var start = text.index(match.lowerBound, offsetBy: -room / 3, limitedBy: text.startIndex) ?? text.startIndex
-        if start > text.startIndex {
-            start = text[start..<match.lowerBound].firstIndex(of: " ").map { text.index(after: $0) } ?? match.lowerBound
-        }
-        var end = text.index(start, offsetBy: maxCharacters, limitedBy: text.endIndex) ?? text.endIndex
-        if end < match.upperBound { end = match.upperBound }
-        if end < text.endIndex { end = text[match.upperBound..<end].lastIndex(of: " ") ?? match.upperBound }
-        return (start > text.startIndex ? "…" : "") + text[start..<end] + (end < text.endIndex ? "…" : "")
     }
 
     /// Splits the text into parts the on-device language model has room for, without cutting a segment

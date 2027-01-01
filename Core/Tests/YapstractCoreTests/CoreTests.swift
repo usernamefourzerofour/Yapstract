@@ -630,18 +630,4 @@ private func day(_ day: Int) -> Date { try! Date("2026-12-0\(day)T08:00:00Z", st
         #expect(transcript.matches("") == [0, 1, 2, 3])
         #expect(Transcript(segments: []).matches("x").isEmpty)
     }
-
-    @Test func mentionsTheFirstPlace() {
-        #expect(transcript.mention(of: "learning i") == .init(start: 5, excerpt: "learning i dag. Machine learning er svært, og machine learning er sjovt 😀.", count: 1))
-        #expect(transcript.mention(of: "Machine Learning")?.count == 2)
-        #expect(transcript.mention(of: "nej") == nil)
-        #expect(transcript.mention(of: " ") == nil)
-    }
-
-    @Test func cutsTheExcerptAtWords() {
-        let long = Transcript(segments: [.init(start: 3, text: String(repeating: "før ", count: 60) + "nålen" + String(repeating: " efter", count: 60))])
-        let excerpt = long.mention(of: "nålen", maxCharacters: 40)?.excerpt ?? ""
-        #expect(excerpt == "…før før nålen efter efter efter efter…")
-        #expect(Transcript.excerpt(of: "et meget langt ord her", around: "meget langt ord", maxCharacters: 5) == "…meget langt ord…")
-    }
 }

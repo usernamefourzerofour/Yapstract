@@ -402,53 +402,6 @@ final class Library {
             .sorted { $0.published > $1.published }.prefix(200).map(\.id)
     }
 
-    /// Where the text is said, by the episode's id. Reads the newest episodes first, and stops at about 200 found.
-    @concurrent nonisolated func mentions(of text: String) async -> [String: Transcript.Mention] {
-        var found: [String: Transcript.Mention] = [:]
-        await withTaskGroup(of: (found: [String: Transcript.Mention], isLast: Bool).self) { group in
-            var page = 0
-            func startNext() {
-                let next = page
-                page += 1
-                group.addTask { [container] in Self.mentions(of: text, page: next, in: container) }
-            }
-            for _ in 0..<4 { startNext() }
-            var isDone = false
-            while let result = await group.next() {
-                found.merge(result.found) { first, _ in first }
-                isDone = isDone || result.isLast || found.count >= 200 || Task.isCancelled
-                if !isDone { startNext() }
-            }
-        }
-        return found
-    }
-
-    /// A few episodes at a time, each page in a context of its own, so the transcripts do not stay in memory.
-    nonisolated private static func mentions(of text: String, page: Int, in container: ModelContainer)
-        -> (found: [String: Transcript.Mention], isLast: Bool) {
-        let size = 10
-        var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.transcriptData != nil },
-                                                  sortBy: [SortDescriptor(\.published, order: .reverse), SortDescriptor(\.id)])
-        descriptor.fetchLimit = size
-        descriptor.fetchOffset = page * size
-        return autoreleasepool {
-            let episodes = (try? ModelContext(container).fetch(descriptor)) ?? []
-            var found: [String: Transcript.Mention] = [:]
-            for episode in episodes where !Task.isCancelled {
-                if let mention = episode.transcript?.mention(of: text) { found[episode.id] = mention }
-            }
-            return (found, episodes.count < size)
-        }
-    }
-
-    /// Search results together with the episodes that are only found by their transcript. Newest first.
-    func adding(_ ids: some Collection<String>, to episodes: [Episode]) -> [Episode] {
-        let missing = Array(Set(ids).subtracting(episodes.map(\.id)))
-        guard !missing.isEmpty else { return episodes }
-        let found = (try? context.fetch(FetchDescriptor<Episode>(predicate: #Predicate { missing.contains($0.id) }))) ?? []
-        return (episodes + found).sorted { $0.published > $1.published }
-    }
-
     /// Downloads if needed, then transcribes and summarises.
     func download(_ episode: Episode, automatic: Bool = false) {
         episode.isAutomaticDownload = automatic

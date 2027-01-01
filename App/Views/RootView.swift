@@ -10,14 +10,14 @@ struct RootView: View {
     var body: some View {
         TabView {
             Tab("Feed", systemImage: "list.bullet") {
-                EpisodeStack { open in FeedView(open: open) }
+                EpisodeStack { FeedView() }
             }
             Tab("Saved", systemImage: "bookmark") {
-                EpisodeStack { _ in SavedView() }
+                EpisodeStack { SavedView() }
             }
             .badge(saved.count)
             Tab("Podcasts", systemImage: "square.stack") {
-                EpisodeStack { _ in PodcastsView() }
+                EpisodeStack { PodcastsView() }
             }
         }
         .modifier(MiniPlayerAccessory())
@@ -43,22 +43,18 @@ private struct MiniPlayerAccessory: ViewModifier {
 /// A tab's pages. They all go on one path, so that they open on top of each other.
 private struct EpisodeStack<Content: View>: View {
     @State private var path = NavigationPath()
-    @ViewBuilder let content: (_ open: @escaping (TranscriptPlaces) -> Void) -> Content
+    @ViewBuilder let content: Content
 
     var body: some View {
         NavigationStack(path: $path) {
-            content { path.append($0) }
+            content
                 .navigationDestination(for: Episode.self) { EpisodeView(episode: $0) { path.append($0) } }
-                .navigationDestination(for: TranscriptPlaces.self) { places in
-                    EpisodeView(episode: places.episode, search: places.text) { path.append($0) }
-                }
                 .navigationDestination(for: Podcast.self) { PodcastView(podcast: $0) }
         }
     }
 }
 
 struct FeedView: View {
-    let open: (TranscriptPlaces) -> Void
     @Query private var episodes: [Episode]
     @Query private var podcasts: [Podcast]
     @State private var showsAdd = false
@@ -69,14 +65,8 @@ struct FeedView: View {
     @State private var search = ""
     /// Nil when nothing is searched for.
     @State private var results: [Episode]?
-    /// Where the searched text is said, by the episode's id.
-    @State private var mentions: [String: Transcript.Mention] = [:]
-    @State private var isSearching = false
-    /// The text the results are for, when all of them are found.
-    @State private var searched: String?
 
-    init(open: @escaping (TranscriptPlaces) -> Void) {
-        self.open = open
+    init() {
         var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { !$0.isPlayed && !$0.isHidden },
                                                   sortBy: [SortDescriptor(\.published, order: .reverse)])
         descriptor.fetchLimit = 300
@@ -85,48 +75,21 @@ struct FeedView: View {
     }
 
     var body: some View {
-        List {
-            BubbleRows(episodes: results ?? Library.ranked(episodes), isInFeed: true, mentions: mentions) {
-                open(TranscriptPlaces(episode: $0, text: search.trimmingCharacters(in: .whitespaces)))
-            }
-            if isSearching, results?.isEmpty == false {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Searching the transcripts").font(.yap(.subheadline))
-                }
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            }
-        }
+        List { BubbleRows(episodes: results ?? Library.ranked(episodes), isInFeed: true) }
         .listStyle(.plain)
         .page(Theme.feed)
         .onScrollPhaseChange { _, phase in Library.shared.isScrollingFeed = phase.isScrolling }
         .onDisappear { Library.shared.isScrollingFeed = false }
         .navigationTitle("Feed")
         .toolbarTitleDisplayMode(.inlineLarge)
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search episodes and transcripts")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search episodes")
         .task(id: search) {
             let text = search.trimmingCharacters(in: .whitespaces)
-            guard !text.isEmpty else {
-                (results, mentions, isSearching, searched) = (nil, [:], false, nil)
-                return
-            }
-            // The task also runs when the user comes back from a page.
-            guard text != searched else { return isSearching = false }
-            (isSearching, searched) = (true, nil)
+            guard !text.isEmpty else { return results = nil }
             // Waits until the typing pauses.
             guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
             let found = await Library.shared.search(text)
-            guard !Task.isCancelled else { return }
-            (results, mentions) = (found, [:])
-            // The transcripts take longer, so their episodes come after the others. A single letter is in all of them.
-            if text.count > 1 {
-                let said = await Library.shared.mentions(of: text)
-                guard !Task.isCancelled else { return }
-                (results, mentions) = (Library.shared.adding(said.keys, to: found), said)
-            }
-            (isSearching, searched) = (false, text)
+            if !Task.isCancelled { results = found }
         }
         .toolbar {
             Button("Up next", systemImage: "text.line.first.and.arrowtriangle.forward") { showsQueue = true }
@@ -157,9 +120,7 @@ struct FeedView: View {
                 }
                 .onAppear { backup.read() }
             } else if let results {
-                if results.isEmpty {
-                    if isSearching { ProgressView() } else { ContentUnavailableView.search(text: search) }
-                }
+                if results.isEmpty { ContentUnavailableView.search(text: search) }
             } else if episodes.isEmpty {
                 ContentUnavailableView("All caught up", systemImage: "checkmark.circle",
                                        description: Text("Pull down to look for new episodes."))
@@ -192,14 +153,10 @@ struct SavedView: View {
 private struct BubbleRows: View {
     let episodes: [Episode]
     let isInFeed: Bool
-    var mentions: [String: Transcript.Mention] = [:]
-    var openMention: (Episode) -> Void = { _ in }
 
     var body: some View {
         ForEach(episodes.enumerated(), id: \.element.id) { index, episode in
-            NavigationLink(value: episode) {
-                FeedRow(episode: episode, pointsLeft: index.isMultiple(of: 2), mention: mentions[episode.id]) { openMention(episode) }
-            }
+            NavigationLink(value: episode) { FeedRow(episode: episode, pointsLeft: index.isMultiple(of: 2)) }
                 .navigationLinkIndicatorVisibility(.hidden)
                 // With the tail's height this makes 33 points between the bubbles.
                 .listRowInsets(EdgeInsets(top: 8.5, leading: 16, bottom: 8.5, trailing: 16))
@@ -242,9 +199,6 @@ private struct BubbleRows: View {
 struct FeedRow: View {
     let episode: Episode
     let pointsLeft: Bool
-    /// Where the text that is searched for is said.
-    var mention: Transcript.Mention?
-    var openMention: () -> Void = {}
 
     var body: some View {
         let podcast = episode.podcast
@@ -258,7 +212,6 @@ struct FeedRow: View {
                     FeedStatus(episode: episode)
                 }
             }
-            if let mention { MentionButton(mention: mention, action: openMention) }
             HStack(spacing: 10) {
                 Artwork(url: podcast?.artworkURL, size: 44)
                 VStack(alignment: .leading, spacing: 1) {
@@ -290,33 +243,6 @@ struct FeedRow: View {
         .background(Theme.bubble, in: Bubble(pointsLeft: pointsLeft))
         .padding(.bottom, Bubble.tail)
         .opacity(episode.isPlayed ? 0.6 : 1)
-    }
-}
-
-/// What is said at the first place in the transcript. Opens all the places.
-private struct MentionButton: View {
-    let mention: Transcript.Mention
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    TimePill(time: mention.start)
-                    if mention.count > 1 { Text("and \(mention.count - 1) more") }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
-                }
-                .font(.yap(.footnote, .bold))
-                Text("“\(mention.excerpt)”").font(.yap(.subheadline)).lineLimit(4).multilineTextAlignment(.leading)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.track.opacity(0.5), in: .rect(cornerRadius: 14))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Shows the places in the transcript")
     }
 }
 

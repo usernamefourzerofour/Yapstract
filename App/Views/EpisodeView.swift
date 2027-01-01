@@ -1,63 +1,51 @@
 import YapstractCore
 import SwiftUI
 
-/// An episode's page, opened at the places in the transcript where a text is said.
-struct TranscriptPlaces: Hashable {
-    let episode: Episode
-    let text: String
-}
-
 struct EpisodeView: View {
     let episode: Episode
     let open: (Podcast) -> Void
-    @State private var search: String
-    @State private var isSearching = false
-    /// Else the search field is hidden above the page until it is pulled down.
-    private let showsSearch: Bool
+    @State private var search = ""
+    @FocusState private var isSearching: Bool
     @State private var transcript: Transcript?
     @State private var chapters: [Chapter] = []
     @State private var notes: AttributedString?
 
-    init(episode: Episode, search: String = "", open: @escaping (Podcast) -> Void) {
-        self.episode = episode
-        self.open = open
-        _search = State(initialValue: search)
-        showsSearch = !search.isEmpty
-    }
-
     var body: some View {
         ScrollViewReader { page in
             list.onChange(of: isSearching) { _, isSearching in
-                // Back to where the search was started, not to the top of the page.
-                guard !isSearching, search.isEmpty else { return }
-                Task { page.scrollTo(Self.transcriptStart, anchor: .top) }
+                // To the top, so there is room for the results above the keyboard.
+                guard isSearching else { return }
+                Task { withAnimation { page.scrollTo(Self.searchID, anchor: .top) } }
             }
         }
     }
 
-    private static let transcriptStart = "transcript"
+    private static let searchID = "search"
 
     private var list: some View {
         List {
-            if search.isEmpty {
-                header
-                summary
-                chapterSection
-                if !episode.notes.isEmpty {
-                    Section {
-                        Text(notes ?? AttributedString(episode.notes)).font(.yap(.body)).textSelection(.enabled)
-                    } header: {
-                        SectionTitle("Show notes")
-                    }
-                    .listRowBackground(Theme.bubble)
+            header
+            summary
+            chapterSection
+            if !episode.notes.isEmpty {
+                Section {
+                    Text(notes ?? AttributedString(episode.notes)).font(.yap(.body)).textSelection(.enabled)
+                } header: {
+                    SectionTitle("Show notes")
                 }
+                .listRowBackground(Theme.bubble)
             }
             if let transcript { transcriptSection(transcript) }
+            if isSearching || !search.isEmpty {
+                // Keeps the search field in its place when there are few results. The height is fixed, because one that
+                // follows the list's own size made the list lay itself out for ever, and the app crashed.
+                Color.clear.frame(height: 700).listRowBackground(Color.clear).accessibilityHidden(true)
+            }
         }
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle(episode.podcast?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .page()
-        .modifier(TranscriptSearch(isActive: transcript != nil, isAlwaysShown: showsSearch, isSearching: $isSearching, text: $search))
         .task(id: [episode.notes.hashValue, episode.noteLinksData.hashValue]) { notes = linkedNotes }
         .task(id: episode.transcriptData) {
             let decoded = await Self.decodeTranscript(episode.transcriptData)
@@ -278,23 +266,23 @@ struct EpisodeView: View {
         }
     }
 
-    /// Looks like a search field, and opens the one at the top of the page.
-    private var searchButton: some View {
-        Button { isSearching = true } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                Text("Search the transcript")
-                Spacer(minLength: 0)
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField("Search the transcript", text: $search)
+                .focused($isSearching)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .frame(minHeight: 44)
+            if !search.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { search = "" }
+                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                    .frame(minWidth: 32, minHeight: 44)
             }
-            .font(.yap(.body))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(Theme.track.opacity(0.5), in: .capsule)
-            .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("searchTranscript")
+        .font(.yap(.body))
+        .padding(.leading, 14).padding(.trailing, 8)
+        .background(Theme.track.opacity(0.5), in: .capsule)
     }
 
     private func transcriptSection(_ transcript: Transcript) -> some View {
@@ -302,8 +290,8 @@ struct EpisodeView: View {
             TimedRow(start: segment.start, text: segment.text) { Player.shared.play(episode, at: segment.start) }
         }
         return Section {
-            if search.isEmpty {
-                searchButton.id(Self.transcriptStart)
+            searchField.id(Self.searchID)
+            if search.trimmingCharacters(in: .whitespaces).isEmpty {
                 ForEach(transcript.segments.indices, id: \.self) { index in row(transcript.segments[index]) }
             } else {
                 let matches = transcript.matches(search)
@@ -328,22 +316,6 @@ private struct TimedRow: View {
                 Text(TimeText.clock(start)).font(.yap(.footnote, .bold)).monospacedDigit().frame(minWidth: 50, alignment: .leading)
                 Text(text).font(.yap(.body)).foregroundStyle(Color.primary)
             }
-        }
-    }
-}
-
-private struct TranscriptSearch: ViewModifier {
-    let isActive: Bool
-    let isAlwaysShown: Bool
-    @Binding var isSearching: Bool
-    @Binding var text: String
-
-    func body(content: Content) -> some View {
-        if isActive {
-            content.searchable(text: $text, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: isAlwaysShown ? .always : .automatic),
-                               prompt: "Search the transcript")
-        } else {
-            content
         }
     }
 }
