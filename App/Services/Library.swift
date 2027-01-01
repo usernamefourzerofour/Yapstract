@@ -102,19 +102,19 @@ final class Library {
     func addPending(_ urls: [URL]) async -> (added: Int, failed: [String]) {
         var added = 0
         var failed: [String] = []
-        await withTaskGroup(of: (URL, Result<ParsedFeed?, Error>).self) { group in
+        await withTaskGroup(of: (URL, Result<(feed: ParsedFeed?, mark: FeedMark), Error>).self) { group in
             var waiting = urls[...]
             func startNext() {
                 guard let url = waiting.popFirst() else { return }
                 group.addTask {
-                    do { return (url, .success(try await FeedMark.fetch(url).feed)) } catch { return (url, .failure(error)) }
+                    do { return (url, .success(try await FeedMark.fetch(url))) } catch { return (url, .failure(error)) }
                 }
             }
             for _ in 0..<8 { startNext() }
             while let (url, result) = await group.next() {
                 switch result {
-                case .success(let feed):
-                    if let feed, subscribe(to: url, feed) { added += 1 }
+                case .success(let answer):
+                    if let feed = answer.feed, subscribe(to: url, feed, answer.mark) { added += 1 }
                     pending.removeAll { $0 == url }
                 case .failure(let error):
                     failed.append("\(url.absoluteString): \(error.localizedDescription)")
@@ -153,11 +153,12 @@ final class Library {
     func forgetPending(_ url: URL) { pending.removeAll { $0 == url } }
 
     /// Returns false when the podcast is already in the library.
-    private func subscribe(to url: URL, _ feed: ParsedFeed) -> Bool {
+    private func subscribe(to url: URL, _ feed: ParsedFeed, _ mark: FeedMark) -> Bool {
         guard !allPodcasts().contains(where: { $0.feedURL == url }) else { return false }
         let podcast = Podcast(feedURL: url, title: feed.title.isEmpty ? url.host() ?? url.absoluteString : feed.title,
                               author: feed.author, artworkURL: feed.artworkURL, language: feed.language ?? "en")
         context.insert(podcast)
+        podcast.mark = mark
         let new = merge(feed, into: podcast)
         CloudBackup.shared.restoreDetails(of: podcast)
         // Only the latest episode of a new subscription, not the back catalogue.
@@ -189,6 +190,8 @@ final class Library {
         let podcasts = BackgroundPlan.checkOrder(allPodcasts(), checked: \.checked)
         result.podcasts = podcasts.count
         let byURL = Dictionary(podcasts.map { ($0.feedURL, $0) }, uniquingKeysWith: { first, _ in first })
+        // Written together at the end: each change makes all the lists fetch their episodes again.
+        var checked: [(podcast: Podcast, mark: FeedMark?)] = []
         await withTaskGroup(of: (URL, (feed: ParsedFeed?, mark: FeedMark)?).self) { group in
             var waiting = podcasts.map { (url: $0.feedURL, mark: $0.mark) }[...]
             func startNext() {
@@ -209,14 +212,17 @@ final class Library {
                 if let podcast = byURL[url], !podcast.isDeleted, podcast.modelContext != nil {
                     if let answer {
                         if let feed = answer.feed { result.new += update(podcast, with: feed) }
-                        if podcast.mark != answer.mark { podcast.mark = answer.mark }
                         result.checked += 1
                     }
                     // Also a feed that does not answer, or it would be in the way of the others every time.
-                    if answer != nil || !Task.isCancelled { podcast.checked = .now }
+                    if answer != nil || !Task.isCancelled { checked.append((podcast, answer?.mark)) }
                 }
                 startNext()
             }
+        }
+        for (podcast, mark) in checked where !podcast.isDeleted && podcast.modelContext != nil {
+            podcast.checked = .now
+            if let mark, podcast.mark != mark { podcast.mark = mark }
         }
         save()
         WatchBridge.shared.performEarly()

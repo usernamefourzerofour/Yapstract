@@ -39,7 +39,7 @@ enum SummaryError: LocalizedError {
 /// Summarises with Apple's on-device model. Its context is small (4,096 tokens), so an episode is read in
 /// parts: notes are taken on each part, and the summary is written from the notes.
 struct Summarizer {
-    let maxCharacters = 6_000
+    private let maxCharacters = 6_000
     private let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
 
     /// The language of a summary: the podcast's own when the model can write it, else English.
@@ -154,9 +154,6 @@ struct Summarizer {
         }
         return try await stream.collect().content
     }
-
-    /// The work of one part, for the benchmark.
-    func readPart(_ text: String, in language: String) async throws { _ = try await notes(on: text, in: language) }
 
     /// Notes on one part. A part the model refuses is left out and reported as partial.
     private func notes(on text: String, in language: String, isOpening: Bool = false,

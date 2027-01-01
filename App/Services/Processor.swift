@@ -33,7 +33,6 @@ final class Processor {
     private var startsAgain = false
     private var isStopped = false
     private var isContinued = false
-    private var isPaused = false
     /// The background tasks for long work that iOS lets run now.
     private var longTasks = 0
     /// The short time iOS gives the app after the user has left it.
@@ -61,7 +60,6 @@ final class Processor {
     /// `isAwake` when iOS has just woken the app for something the user has asked for, such as from the watch: the work then
     /// uses the short time there is, and the rest waits.
     func start(isAwake: Bool = false) {
-        guard !isPaused else { return }
         guard mayRun || isAwake else { return scheduleBackgroundWork() }
         isStopped = false
         let waiting = Library.shared.episodes(in: [.waiting])
@@ -111,18 +109,6 @@ final class Processor {
     /// Returns when nothing runs any more.
     private func finish() async {
         while let next = running.values.first { await next.task.value }
-    }
-
-    /// Stops the work, which is saved, and keeps it stopped until `resume`.
-    func pause() async {
-        isPaused = true
-        stopAll()
-        await finish()
-    }
-
-    func resume() {
-        isPaused = false
-        start()
     }
 
     func powerChanged() {

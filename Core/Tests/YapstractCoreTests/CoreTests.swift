@@ -55,6 +55,10 @@ private let sample = """
         #expect(notes.links.first?.url.absoluteString == "https://e.com/?a=1&copy=2")
     }
 
+    @Test func keepsTextAfterAHeart() {
+        #expect(NoteText(html: "<p>Thanks <3</p><p>See you</p>").text == "Thanks <3\nSee you")
+    }
+
     @Test func keepsLinksInNotes() {
         let notes = NoteText(html: """
         <p>😀 See <a class="x" href="https://e.com/?a=1&amp;b=2"><b>the</b> shop</a> &amp; <a href='/local'>here</a></p>
@@ -167,21 +171,6 @@ private let sample = """
         let timed = summary.timed(by: transcript, partStarts: [2, 500])
         #expect(timed.keyPoints.map(\.start) == [100, 160, 2, nil])
         #expect(timed.timed(by: transcript, partStarts: [2, 500]) == timed)
-    }
-}
-
-@Suite struct BenchmarkResultTests {
-    private func best(_ seconds: [Double], failed: [Int] = [0, 0, 0, 0]) -> Int? {
-        BenchmarkResult.best(seconds.enumerated().map { BenchmarkResult(jobs: $0.offset + 1, failed: failed[$0.offset], seconds: $0.element) })?.jobs
-    }
-
-    @Test func moreAtOnceMustBeClearlyFaster() {
-        #expect(best([10, 20, 30, 40]) == 1)
-        #expect(best([10, 19, 29, 39]) == 1)
-        #expect(best([10, 12, 17.5, 30]) == 2)
-        #expect(best([10, 11, 12, 13]) == 4)
-        #expect(best([10, 11, 12, 13], failed: [0, 0, 1, 2]) == 2)
-        #expect(best([0, 0, 0, 0]) == nil)
     }
 }
 
