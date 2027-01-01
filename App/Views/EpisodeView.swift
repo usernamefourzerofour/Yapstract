@@ -1,13 +1,25 @@
 import YapstractCore
 import SwiftUI
 
+/// An episode's page, opened at the places in the transcript where a text is said.
+struct TranscriptPlaces: Hashable {
+    let episode: Episode
+    let text: String
+}
+
 struct EpisodeView: View {
     let episode: Episode
     let open: (Podcast) -> Void
-    @State private var search = ""
+    @State private var search: String
     @State private var transcript: Transcript?
     @State private var chapters: [Chapter] = []
     @State private var notes: AttributedString?
+
+    init(episode: Episode, search: String = "", open: @escaping (Podcast) -> Void) {
+        self.episode = episode
+        self.open = open
+        _search = State(initialValue: search)
+    }
 
     var body: some View {
         List {

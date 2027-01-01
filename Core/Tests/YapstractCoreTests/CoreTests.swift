@@ -612,3 +612,36 @@ private func day(_ day: Int) -> Date { try! Date("2026-12-0\(day)T08:00:00Z", st
     #expect(command.episode == "e")
     #expect(try JSONDecoder().decode(WatchCommand.self, from: JSONEncoder().encode(command)) == command)
 }
+
+@Suite struct TranscriptSearchTests {
+    private let transcript = Transcript(segments: [
+        .init(start: 0, text: "Velkommen til Ålborg. Vi taler om machine"),
+        .init(start: 5, text: "learning i dag."),
+        .init(start: 9, text: "Machine learning er svært, og machine learning er sjovt 😀."),
+        .init(start: 15, text: "Farvel fra ålborg"),
+    ])
+
+    @Test func findsWordsAcrossSegments() {
+        #expect(transcript.matches("machine learning") == [0, 2])
+        #expect(transcript.matches(" ÅLBORG ") == [0, 3])
+        #expect(transcript.matches("farvel") == [3])
+        #expect(transcript.matches("e") == [0, 1, 2, 3])
+        #expect(transcript.matches("findes ikke").isEmpty)
+        #expect(transcript.matches("") == [0, 1, 2, 3])
+        #expect(Transcript(segments: []).matches("x").isEmpty)
+    }
+
+    @Test func mentionsTheFirstPlace() {
+        #expect(transcript.mention(of: "learning i") == .init(start: 5, excerpt: "learning i dag. Machine learning er svært, og machine learning er sjovt 😀.", count: 1))
+        #expect(transcript.mention(of: "Machine Learning")?.count == 2)
+        #expect(transcript.mention(of: "nej") == nil)
+        #expect(transcript.mention(of: " ") == nil)
+    }
+
+    @Test func cutsTheExcerptAtWords() {
+        let long = Transcript(segments: [.init(start: 3, text: String(repeating: "før ", count: 60) + "nålen" + String(repeating: " efter", count: 60))])
+        let excerpt = long.mention(of: "nålen", maxCharacters: 40)?.excerpt ?? ""
+        #expect(excerpt == "…før før nålen efter efter efter efter…")
+        #expect(Transcript.excerpt(of: "et meget langt ord her", around: "meget langt ord", maxCharacters: 5) == "…meget langt ord…")
+    }
+}

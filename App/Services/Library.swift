@@ -402,6 +402,36 @@ final class Library {
             .sorted { $0.published > $1.published }.prefix(200).map(\.id)
     }
 
+    /// Where the text is said in the newest 200 episodes that have it in their transcript, by the episode's id.
+    @concurrent nonisolated func mentions(of text: String) async -> [String: Transcript.Mention] {
+        let page = 20
+        var found: [String: Transcript.Mention] = [:]
+        var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.transcriptData != nil },
+                                                  sortBy: [SortDescriptor(\.published, order: .reverse), SortDescriptor(\.id)])
+        descriptor.fetchLimit = page
+        for offset in stride(from: 0, to: Int.max, by: page) {
+            descriptor.fetchOffset = offset
+            // A new context for each page lets go of the transcripts already read.
+            let isLast = autoreleasepool {
+                let episodes = (try? ModelContext(container).fetch(descriptor)) ?? []
+                for episode in episodes where !Task.isCancelled {
+                    if let mention = episode.transcript?.mention(of: text) { found[episode.id] = mention }
+                }
+                return episodes.count < page
+            }
+            if isLast || Task.isCancelled || found.count >= 200 { break }
+        }
+        return found
+    }
+
+    /// Search results together with the episodes that are only found by their transcript. Newest first.
+    func adding(_ ids: some Collection<String>, to episodes: [Episode]) -> [Episode] {
+        let missing = Array(Set(ids).subtracting(episodes.map(\.id)))
+        guard !missing.isEmpty else { return episodes }
+        let found = (try? context.fetch(FetchDescriptor<Episode>(predicate: #Predicate { missing.contains($0.id) }))) ?? []
+        return (episodes + found).sorted { $0.published > $1.published }
+    }
+
     /// Downloads if needed, then transcribes and summarises.
     func download(_ episode: Episode, automatic: Bool = false) {
         episode.isAutomaticDownload = automatic
