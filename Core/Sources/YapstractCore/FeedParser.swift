@@ -90,8 +90,8 @@ public final class FeedParser: NSObject, XMLParserDelegate {
     }
 
     public func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        text = ""
+        lazy var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        defer { text = "" }
         path.removeLast()
         let parent = path.last
 
@@ -109,14 +109,14 @@ public final class FeedParser: NSObject, XMLParserDelegate {
         } else if item != nil, parent == "item" {
             switch name {
             case "guid": item?.guid = value
-            case "title": item?.title = PlainText.from(html: value)
+            case "title": item?.title = NoteText(html: text).text
             case "pubDate": item?.published = date(value)
             case "itunes:duration": item?.duration = Self.duration(value)
             case "description", "content:encoded", "itunes:summary":
                 // The longest text wins; of two equal ones, the one with links.
-                let new = NoteText(html: value)
-                let (old, oldLinks) = (item?.notes.count ?? 0, item?.noteLinks.count ?? 0)
-                if new.text.count > old || (new.text.count == old && new.links.count > oldLinks) {
+                let new = NoteText(html: text)
+                let (old, oldLinks) = (item?.notes.utf8.count ?? 0, item?.noteLinks.count ?? 0)
+                if (new.text.utf8.count, new.links.count) > (old, oldLinks) {
                     item?.notes = new.text
                     item?.noteLinks = new.links
                 }
@@ -124,8 +124,8 @@ public final class FeedParser: NSObject, XMLParserDelegate {
             }
         } else if parent == "channel" {
             switch name {
-            case "title": feed.title = PlainText.from(html: value)
-            case "itunes:author": feed.author = PlainText.from(html: value)
+            case "title": feed.title = NoteText(html: text).text
+            case "itunes:author": feed.author = NoteText(html: text).text
             case "language": feed.language = value.isEmpty ? nil : value
             default: break
             }
@@ -149,6 +149,11 @@ public final class FeedParser: NSObject, XMLParserDelegate {
     }
 
     private func date(_ string: String) -> Date? {
+        // Nearly all feeds have this form. The formatters are slow, and the quick way only knows GMT.
+        if let space = string.lastIndex(of: " "), let offset = string.hasSuffix("GMT") ? 0 : Int(string[space...].dropFirst()),
+           let date = try? Date(string[..<space] + " GMT", strategy: .http) {
+            return date - TimeInterval((offset / 100 * 60 + offset % 100) * 60)
+        }
         for formatter in dates {
             if let date = formatter.date(from: string) { return date }
         }
@@ -162,41 +167,5 @@ public final class FeedParser: NSObject, XMLParserDelegate {
         let parts = string.split(separator: ":", omittingEmptySubsequences: false).map { Double($0) }
         guard (1...3).contains(parts.count), !parts.contains(nil) else { return nil }
         return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
-    }
-}
-
-public enum PlainText {
-    public static func from(html: String) -> String {
-        // Most titles and many descriptions are already plain single-line text.
-        if !html.utf8.contains(where: { $0 == 60 || $0 == 38 || $0 == 10 }) {
-            return html.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        var result = html.replacingOccurrences(of: "(?i)<br\\s*/?>|</p>|</li>|</div>", with: "\n", options: .regularExpression)
-        result = result.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        result = decodeCharacters(in: result)
-        // The space between two paragraphs in the HTML would else start the next line.
-        result = result.replacingOccurrences(of: "\n[ \t]+", with: "\n", options: .regularExpression)
-        result = result.replacingOccurrences(of: "\n\\s*\n+", with: "\n\n", options: .regularExpression)
-        return result.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private static let codes = try? NSRegularExpression(pattern: "&(?:#[xX]([0-9a-fA-F]{1,6})|#(\\d{1,7})|([A-Za-z][A-Za-z0-9]{1,7}));")
-
-    /// Characters written as names or numbers: "&oslash;", "&#8217;" and "&#x2019;". Each is read once, so "&amp;lt;" is "&lt;".
-    private static func decodeCharacters(in text: String) -> String {
-        guard text.utf8.contains(38), let codes else { return text }
-        var result = ""
-        var rest = text.startIndex
-        for match in codes.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-            func part(_ index: Int) -> Substring? { Range(match.range(at: index), in: text).map { text[$0] } }
-            let scalar = part(1).flatMap { UInt32($0, radix: 16) }.flatMap(Unicode.Scalar.init)
-                ?? part(2).flatMap { UInt32($0) }.flatMap(Unicode.Scalar.init)
-                ?? part(3).flatMap { HTMLEntities.characters[$0] }
-            guard let scalar, let whole = Range(match.range, in: text) else { continue }
-            result += text[rest..<whole.lowerBound]
-            result.unicodeScalars.append(scalar == "\u{A0}" ? " " : scalar)
-            rest = whole.upperBound
-        }
-        return result + text[rest...]
     }
 }

@@ -97,7 +97,7 @@ public struct EpisodeSummary: Codable, Equatable, Sendable {
 
     /// At 220 words a minute, and never less than one.
     public var readingMinutes: Int {
-        let words = ([details ?? overview] + keyPoints.map(\.text)).joined(separator: " ").split(whereSeparator: \.isWhitespace).count
+        let words = ([details ?? overview] + keyPoints.map(\.text)).reduce(0) { $0 + $1.utf8.split { $0 <= 32 }.count }
         return max(1, Int((Double(words) / 220).rounded(.up)))
     }
 
@@ -187,4 +187,8 @@ public enum TimeText {
         let two = { (n: Int) in n < 10 ? "0\(n)" : "\(n)" }
         return h > 0 ? "\(h):\(two(m)):\(two(s))" : "\(m):\(two(s))"
     }
+}
+
+public extension Sequence<UInt8> {
+    var hex: String { map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined() }
 }

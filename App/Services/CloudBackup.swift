@@ -50,7 +50,7 @@ final class CloudBackup {
     }
 
     private static func hash(_ text: String, bytes: Int) -> String {
-        SHA256.hash(data: Data(text.utf8)).prefix(bytes).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: Data(text.utf8)).prefix(bytes).hex
     }
 
     private static func showKey(_ url: URL) -> String { showPrefix + hash(url.absoluteString, bytes: 16) }

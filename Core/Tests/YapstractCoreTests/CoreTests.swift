@@ -42,12 +42,12 @@ private let sample = """
     }
 
     @Test func decodesEntities() {
-        #expect(PlainText.from(html: "It&#8217;s &#x1F600; &ldquo;A&amp;B&rdquo; &#39;x&#039; &amp;#39;") == "It’s 😀 “A&B” 'x' &#39;")
+        #expect(NoteText(html: "It&#8217;s &#x1F600; &ldquo;A&amp;B&rdquo; &#39;x&#039; &amp;#39;").text == "It’s 😀 “A&B” 'x' &#39;")
     }
 
     @Test func decodesNamedCharacters() {
-        #expect(PlainText.from(html: "L&aelig;s p&aring; &Oslash;en, caf&eacute; &laquo;&euro;5&raquo; &frac12;") == "Læs på Øen, café «€5» ½")
-        #expect(PlainText.from(html: "&amp;oslash; &unknown; AT&T; a&nbsp;b &AMP") == "&oslash; &unknown; AT&T; a b &AMP")
+        #expect(NoteText(html: "L&aelig;s p&aring; &Oslash;en, caf&eacute; &laquo;&euro;5&raquo; &frac12;").text == "Læs på Øen, café «€5» ½")
+        #expect(NoteText(html: "&amp;oslash; &unknown; AT&T; a&nbsp;b &AMP").text == "&oslash; &unknown; AT&T; a b &AMP")
         #expect(HTMLEntities.characters.count == 253)
         let notes = NoteText(html: "<p>H&oslash;r</p> <p>Du finder den <a href=\"https://e.com/?a=1&amp;copy=2\">h&aelig;r</a></p>")
         #expect(notes.text == "Hør\nDu finder den hær")

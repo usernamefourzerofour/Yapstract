@@ -102,19 +102,19 @@ final class Library {
     func addPending(_ urls: [URL]) async -> (added: Int, failed: [String]) {
         var added = 0
         var failed: [String] = []
-        await withTaskGroup(of: (URL, Result<ParsedFeed, Error>).self) { group in
+        await withTaskGroup(of: (URL, Result<ParsedFeed?, Error>).self) { group in
             var waiting = urls[...]
             func startNext() {
                 guard let url = waiting.popFirst() else { return }
                 group.addTask {
-                    do { return (url, .success(try await Self.fetch(url))) } catch { return (url, .failure(error)) }
+                    do { return (url, .success(try await FeedMark.fetch(url).feed)) } catch { return (url, .failure(error)) }
                 }
             }
             for _ in 0..<8 { startNext() }
             while let (url, result) = await group.next() {
                 switch result {
                 case .success(let feed):
-                    if subscribe(to: url, feed) { added += 1 }
+                    if let feed, subscribe(to: url, feed) { added += 1 }
                     pending.removeAll { $0 == url }
                 case .failure(let error):
                     failed.append("\(url.absoluteString): \(error.localizedDescription)")
@@ -185,19 +185,18 @@ final class Library {
         isRefreshing = true
         defer { isRefreshing = false }
         await addPending(pending)
-        saveFirstOfFavourites()
         retryFailed()
         let podcasts = BackgroundPlan.checkOrder(allPodcasts(), checked: \.checked)
         result.podcasts = podcasts.count
         let byURL = Dictionary(podcasts.map { ($0.feedURL, $0) }, uniquingKeysWith: { first, _ in first })
-        await withTaskGroup(of: (URL, ParsedFeed?).self) { group in
-            var waiting = podcasts.map(\.feedURL)[...]
+        await withTaskGroup(of: (URL, (feed: ParsedFeed?, mark: FeedMark)?).self) { group in
+            var waiting = podcasts.map { (url: $0.feedURL, mark: $0.mark) }[...]
             func startNext() {
-                guard !Task.isCancelled, let url = waiting.popFirst() else { return }
-                group.addTask { (url, try? await Self.fetch(url)) }
+                guard !Task.isCancelled, let (url, mark) = waiting.popFirst() else { return }
+                group.addTask { (url, try? await FeedMark.fetch(url, unless: mark)) }
             }
             for _ in 0..<8 { startNext() }
-            while let (url, feed) = await group.next() {
+            while let (url, answer) = await group.next() {
                 // Let network requests finish, but avoid competing with scrolling
                 // for the main context. Bound the wait and never hold up cancellation.
                 if isScrollingFeed {
@@ -208,12 +207,13 @@ final class Library {
                 }
                 await Task.yield()
                 if let podcast = byURL[url], !podcast.isDeleted, podcast.modelContext != nil {
-                    if let feed {
-                        result.new += update(podcast, with: feed)
+                    if let answer {
+                        if let feed = answer.feed { result.new += update(podcast, with: feed) }
+                        if podcast.mark != answer.mark { podcast.mark = answer.mark }
                         result.checked += 1
                     }
                     // Also a feed that does not answer, or it would be in the way of the others every time.
-                    if feed != nil || !Task.isCancelled { podcast.checked = .now }
+                    if answer != nil || !Task.isCancelled { podcast.checked = .now }
                 }
                 startNext()
             }
@@ -246,15 +246,6 @@ final class Library {
             guard let date = episode.retryDate ?? (episode.failures == 0 ? .distantPast : nil), date <= .now else { continue }
             download(episode, automatic: true)
         }
-    }
-
-    private nonisolated static func fetch(_ url: URL) async throws -> ParsedFeed {
-        let request = URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 20)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw URLError(.badServerResponse)
-        }
-        return try FeedParser.parse(data)
     }
 
     /// Adds the episodes that are not in the library yet and returns them.
@@ -308,15 +299,6 @@ final class Library {
     private func saveLatest(of podcast: Podcast) {
         guard let latest = podcast.episodes.max(by: { $0.published < $1.published }), !latest.isPlayed, !latest.isHidden else { return }
         latest.isSaved = true
-    }
-
-    /// Once: podcasts that were favourites before build 18.
-    private func saveFirstOfFavourites() {
-        let key = "hasSavedFavourites"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        if savesFavourites { allPodcasts().filter(\.isFavorite).forEach(saveLatest) }
-        save()
     }
 
     // MARK: Episodes

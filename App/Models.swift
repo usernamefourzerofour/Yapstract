@@ -2,6 +2,31 @@ import Foundation
 import YapstractCore
 import SwiftData
 
+private enum JSON {
+    static func read<Value: Decodable>(_ data: Data?) -> Value? { data.flatMap { try? JSONDecoder().decode(Value.self, from: $0) } }
+    static func data(_ value: (some Encodable)?) -> Data? { value.flatMap { try? JSONEncoder().encode($0) } }
+}
+
+/// The summaries by their stored data, so a new one never gets the old one's place.
+private final class SummaryCache: @unchecked Sendable {
+    private final class Entry {
+        let summary: EpisodeSummary
+        init(_ summary: EpisodeSummary) { self.summary = summary }
+    }
+
+    private static let shared = SummaryCache()
+    private let entries = NSCache<NSData, Entry>()
+    private init() { entries.countLimit = 400 }
+
+    static func read(_ data: Data?) -> EpisodeSummary? {
+        guard let data else { return nil }
+        if let entry = shared.entries.object(forKey: data as NSData) { return entry.summary }
+        guard let summary: EpisodeSummary = JSON.read(data) else { return nil }
+        shared.entries.setObject(Entry(summary), forKey: data as NSData)
+        return summary
+    }
+}
+
 @Model
 final class Podcast {
     @Attribute(.unique) var feedURL: URL
@@ -13,6 +38,7 @@ final class Podcast {
     var isFavorite = false
     /// When the feed was last asked for new episodes.
     var checked: Date?
+    var markData: Data?
     @Relationship(deleteRule: .cascade, inverse: \Episode.podcast) var episodes: [Episode] = []
 
     init(feedURL: URL, title: String, author: String, artworkURL: URL?, language: String) {
@@ -22,10 +48,18 @@ final class Podcast {
         self.artworkURL = artworkURL
         self.language = language
     }
+
+    var mark: FeedMark? {
+        get { JSON.read(markData) }
+        set { markData = JSON.data(newValue) }
+    }
 }
 
 @Model
 final class Episode {
+    /// What the lists and the queue look for, among thousands of episodes with long notes.
+    #Index<Episode>([\.isPlayed, \.isHidden, \.published], [\.isSaved], [\.stageName], [\.queuePosition], [\.fileName])
+
     enum Stage: String {
         case new, downloading, waiting, transcribing, summarizing, done, failed
     }
@@ -86,33 +120,34 @@ final class Episode {
     }
 
     var transcript: Transcript? {
-        get { transcriptData.flatMap { try? JSONDecoder().decode(Transcript.self, from: $0) } }
-        set { transcriptData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+        get { JSON.read(transcriptData) }
+        set { transcriptData = JSON.data(newValue) }
     }
 
+    /// Kept in memory, as the lists ask for it each time they draw a row.
     var summary: EpisodeSummary? {
-        get { summaryData.flatMap { try? JSONDecoder().decode(EpisodeSummary.self, from: $0) } }
-        set { summaryData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+        get { SummaryCache.read(summaryData) }
+        set { summaryData = JSON.data(newValue) }
     }
 
     var partialTranscript: PartialTranscript? {
-        get { partialTranscriptData.flatMap { try? JSONDecoder().decode(PartialTranscript.self, from: $0) } }
-        set { partialTranscriptData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+        get { JSON.read(partialTranscriptData) }
+        set { partialTranscriptData = JSON.data(newValue) }
     }
 
     var partialNotes: PartialNotes? {
-        get { partialNotesData.flatMap { try? JSONDecoder().decode(PartialNotes.self, from: $0) } }
-        set { partialNotesData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+        get { JSON.read(partialNotesData) }
+        set { partialNotesData = JSON.data(newValue) }
     }
 
     var noteLinks: [NoteText.Link] {
-        get { noteLinksData.flatMap { try? JSONDecoder().decode([NoteText.Link].self, from: $0) } ?? [] }
-        set { noteLinksData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+        get { JSON.read(noteLinksData) ?? [] }
+        set { noteLinksData = newValue.isEmpty ? nil : JSON.data(newValue) }
     }
 
     var storedChapters: [Chapter] {
-        get { chaptersData.flatMap { try? JSONDecoder().decode([Chapter].self, from: $0) } ?? [] }
-        set { chaptersData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+        get { JSON.read(chaptersData) ?? [] }
+        set { chaptersData = newValue.isEmpty ? nil : JSON.data(newValue) }
     }
 
     /// The podcast's own chapters: from the audio file or the feed, else the times in the show notes.

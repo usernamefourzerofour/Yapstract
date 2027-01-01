@@ -9,6 +9,12 @@ enum HTMLEntities {
         return result
     }()
 
+    /// What is between "&" and ";": a name or a number, such as "oslash", "#8217" and "#x2019".
+    static func scalar(_ code: String) -> Unicode.Scalar? {
+        guard code.hasPrefix("#") else { return characters[code[...]] }
+        return (code.lowercased().hasPrefix("#x") ? UInt32(code.dropFirst(2), radix: 16) : UInt32(code.dropFirst())).flatMap(Unicode.Scalar.init)
+    }
+
     private static let list = """
         quot:34 amp:38 apos:39 lt:60 gt:62 nbsp:160 iexcl:161 cent:162 pound:163 curren:164 yen:165 brvbar:166 sect:167 uml:168
         copy:169 ordf:170 laquo:171 not:172 shy:173 reg:174 macr:175 deg:176 plusmn:177 sup2:178 sup3:179 acute:180 micro:181

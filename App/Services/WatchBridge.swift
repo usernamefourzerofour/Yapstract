@@ -87,20 +87,17 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
                                                   sortBy: [SortDescriptor(\.published, order: .reverse)])
         descriptor.fetchLimit = 100
         let episodes = Library.ranked((try? Library.shared.context.fetch(descriptor)) ?? []).prefix(25)
-        var sent = Set(episodes.map(\.id))
+        var sent = Set<String>()
         func items(_ episodes: some Sequence<Episode>) -> [WatchState.Item] {
-            episodes.map { episode in
-                var item = Self.item(episode)
-                // Each summary is sent once; more would take up the little space there is.
-                if !sent.insert(episode.id).inserted { (item.overview, item.longText, item.keyPoints) = (nil, nil, []) }
-                return item
-            }
+            // Each summary is sent once; more would take up the little space there is.
+            episodes.map { item($0, hasSummary: sent.insert($0.id).inserted) }
         }
+        let feed = items(episodes)
         let queue = items(Library.shared.queue.prefix(30))
         var savedDescriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.isSaved }, sortBy: [SortDescriptor(\.published, order: .reverse)])
         savedDescriptor.fetchLimit = 20
         let saved = items((try? Library.shared.context.fetch(savedDescriptor)) ?? [])
-        return WatchState(items: episodes.map(Self.item), nowPlaying: Player.shared.episode.map(Self.item),
+        return WatchState(items: feed, nowPlaying: Player.shared.episode.map { item($0) },
                           isPlaying: Player.shared.isPlaying, rate: Player.shared.rate,
                           queue: queue, saved: saved,
                           savedCount: try? Library.shared.context.fetchCount(FetchDescriptor<Episode>(predicate: #Predicate { $0.isSaved })),
@@ -111,8 +108,8 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         try state.encoded()
     }
 
-    @MainActor private static func item(_ episode: Episode) -> WatchState.Item {
-        let summary = episode.summary
+    @MainActor private static func item(_ episode: Episode, hasSummary: Bool = true) -> WatchState.Item {
+        let summary = hasSummary ? episode.summary : nil
         // The watch follows the choice of chapters made on the iPhone.
         let hidesPoints = summary != nil && Library.shared.timestamps == .podcast && !episode.chapters.isEmpty
         let points = hidesPoints ? [] : summary?.keyPoints ?? []
@@ -128,7 +125,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         guard let podcast = Library.shared.episode(id: id)?.podcast else { return Data() }
         let episodes = podcast.episodes.filter { !$0.isPlayed && !$0.isHidden }
             .sorted { $0.published > $1.published }.prefix(20)
-        return (try? await encode(WatchState(items: episodes.map(item)))) ?? Data()
+        return (try? await encode(WatchState(items: episodes.map { item($0) }))) ?? Data()
     }
 
     /// Show notes and chapters, for an episode's page on the watch.

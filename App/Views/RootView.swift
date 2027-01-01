@@ -167,42 +167,13 @@ private struct BubbleRows: View {
     }
 }
 
-/// Only retain what a list needs. Different JSON bytes automatically invalidate
-/// the entry when a new summary replaces the previous one.
-@MainActor private final class RowSummary {
-    let overview: String
-    let readingMinutes: Int
-
-    private init(_ summary: EpisodeSummary) {
-        overview = summary.overview
-        readingMinutes = summary.readingMinutes
-    }
-
-    private static let cache: NSCache<NSData, RowSummary> = {
-        let cache = NSCache<NSData, RowSummary>()
-        cache.countLimit = 400
-        cache.totalCostLimit = 4 * 1024 * 1024
-        return cache
-    }()
-
-    static func read(_ data: Data?) -> RowSummary? {
-        guard let data else { return nil }
-        let key = data as NSData
-        if let cached = cache.object(forKey: key) { return cached }
-        guard let decoded = try? JSONDecoder().decode(EpisodeSummary.self, from: data) else { return nil }
-        let result = RowSummary(decoded)
-        cache.setObject(result, forKey: key, cost: data.count + result.overview.utf8.count)
-        return result
-    }
-}
-
 struct FeedRow: View {
     let episode: Episode
     let pointsLeft: Bool
 
     var body: some View {
         let podcast = episode.podcast
-        let summary = RowSummary.read(episode.summaryData)
+        let summary = episode.summary
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(episode.title).font(.yap(.title3, .heavy)).lineLimit(3)
@@ -324,7 +295,7 @@ struct EpisodeRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(episode.title).font(.yap(.headline, .bold)).lineLimit(3)
-            if let overview = RowSummary.read(episode.summaryData)?.overview {
+            if let overview = episode.summary?.overview {
                 Text(overview).font(.yap(.subheadline)).foregroundStyle(.secondary).lineLimit(3)
             }
             HStack(spacing: 6) {

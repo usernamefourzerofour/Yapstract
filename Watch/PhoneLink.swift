@@ -114,7 +114,7 @@ final class PhoneLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     @MainActor func showFound() { state.add(WatchFeeds.shared.found) }
 
     private nonisolated static func extrasFile(_ id: String) -> URL {
-        let name = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
+        let name = SHA256.hash(data: Data(id.utf8)).hex
         return URL.cachesDirectory.appending(path: "extras-\(name)")
     }
 

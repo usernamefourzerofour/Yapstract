@@ -27,12 +27,12 @@ public struct Chapter: Codable, Equatable, Hashable, Sendable {
         })
     }
 
+    private static let timeLine = try? NSRegularExpression(
+        pattern: "^[\\s\\-–—•*>\\[(]*(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})(?![:\\d])[\\])]?[\\s\\-–—:|.]*(\\S.*)$", options: .anchorsMatchLines)
+
     /// Finds a list of times in the show notes, one per line, such as "1:02:03 Linux news".
     public static func fromNotes(_ notes: String) -> [Chapter] {
-        let time = "(?:(\\d{1,2}):)?(\\d{1,3}):(\\d{2})"
-        guard let line = try? NSRegularExpression(pattern: "^[\\s\\-–—•*>\\[(]*\(time)(?![:\\d])[\\])]?[\\s\\-–—:|.]*(\\S.*)$",
-                                                  options: .anchorsMatchLines) else { return [] }
-        let chapters = line.matches(in: notes, range: NSRange(notes.startIndex..., in: notes)).map { match in
+        let chapters = (timeLine?.matches(in: notes, range: NSRange(notes.startIndex..., in: notes)) ?? []).map { match in
             let part = { (index: Int) in Range(match.range(at: index), in: notes).map { String(notes[$0]) } }
             let seconds = [part(1), part(2), part(3)].reduce(0.0) { $0 * 60 + (Double($1 ?? "0") ?? 0) }
             return Chapter(start: seconds, title: part(4) ?? "")

@@ -139,51 +139,35 @@ public struct WatchState: Codable, Equatable, Sendable {
         let full = try encoder.encode(self)
         guard full.count > maxBytes else { return full }
 
-        // Every omission strictly reduces the byte count. Find the first fitting
-        // prefix of omissions without encoding the whole context after every edit.
-        let feedTexts = items.indices.reversed().filter { items[$0].longText != nil }
-        let savedTexts = (saved ?? []).indices.reversed().filter { saved?[$0].longText != nil }
-        let queueTexts = (queue ?? []).indices.reversed().filter { queue?[$0].longText != nil }
-        let texts = feedTexts.count + savedTexts.count + queueTexts.count
-        var low = 1
-        var high = texts + items.count + (saved?.count ?? 0) + (queue?.count ?? 0)
-        var best: Data?
-        while low <= high {
-            let mid = low + (high - low) / 2
-            var state = self
-            var left = mid
-            for index in feedTexts.prefix(left) { state.items[index].longText = nil }
-            left -= min(left, feedTexts.count)
-            for index in savedTexts.prefix(left) { state.saved?[index].longText = nil }
-            left -= min(left, savedTexts.count)
-            for index in queueTexts.prefix(left) { state.queue?[index].longText = nil }
-            left -= min(left, queueTexts.count)
-            // Keep ten feed items until the saved list and queue have been exhausted.
-            let extra = min(left, max(0, items.count - 10))
-            state.items.removeLast(extra)
-            left -= extra
-            let savedDrop = min(left, saved?.count ?? 0)
-            state.saved?.removeLast(savedDrop)
-            left -= savedDrop
-            let queuedDrop = min(left, queue?.count ?? 0)
-            state.queue?.removeLast(queuedDrop)
-            state.items.removeLast(left - queuedDrop)
-
-            let data = try encoder.encode(state)
-            if data.count <= maxBytes {
-                best = data
-                high = mid - 1
-            } else {
-                low = mid + 1
-            }
+        // What to leave out, in order. Each step makes it smaller, so the first that fits can be found by halving.
+        typealias List = WritableKeyPath<WatchState, [Item]>
+        let (feed, saved, queue): (List, List, List) = (\.items, \.saved.orEmpty, \.queue.orEmpty)
+        var steps: [(inout WatchState) -> Void] = [feed, saved, queue].flatMap { list in
+            self[keyPath: list].indices.reversed().filter { self[keyPath: list][$0].longText != nil }.map { index in { $0[keyPath: list][index].longText = nil } }
         }
-        // Even the playing episode alone can exceed the limit.
-        if let best { return best }
-        var minimal = self
-        minimal.items.removeAll()
-        minimal.saved?.removeAll()
-        minimal.queue?.removeAll()
-        return try encoder.encode(minimal)
+        // Ten episodes stay in the feed until the saved list and the queue are empty.
+        for (list, count) in [(feed, max(0, items.count - 10)), (saved, self[keyPath: saved].count), (queue, self[keyPath: queue].count), (feed, min(10, items.count))] {
+            steps += Array(repeating: { $0[keyPath: list].removeLast() }, count: count)
+        }
+        var (low, high) = (0, steps.count)
+        // When even the playing episode alone is too large, all the steps are taken.
+        var best = Data()
+        while low < high || best.isEmpty {
+            let middle = (low + high) / 2
+            var state = self
+            steps[..<middle].forEach { $0(&state) }
+            let data = try encoder.encode(state)
+            if data.count <= maxBytes || middle == steps.count { (best, high) = (data, middle) } else { low = middle + 1 }
+        }
+        return best
+    }
+}
+
+private extension Optional<[WatchState.Item]> {
+    /// Stays nil when there is nothing to change.
+    var orEmpty: [WatchState.Item] {
+        get { self ?? [] }
+        set { if self != nil { self = newValue } }
     }
 }
 

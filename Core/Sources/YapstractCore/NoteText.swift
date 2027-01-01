@@ -9,47 +9,81 @@ public struct NoteText: Equatable, Sendable {
         public var url: URL
     }
 
-    public var text = ""
-    public var links: [Link] = []
+    public private(set) var text = ""
+    public private(set) var links: [Link] = []
 
-    public init() {}
-
-    private static let pattern = "<a\\s(?:[^>]*?\\s)?href\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')[^>]*>(.*?)</a\\s*>"
-    private static let anchors = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators])
-
+    /// Reads the HTML once from start to end, and in arrays, as a feed can have thousands of episodes.
     public init(html: String) {
-        // The links are marked with private-use characters while the HTML is turned into text.
-        let (open, close): (Unicode.Scalar, Unicode.Scalar) = ("\u{E000}", "\u{E001}")
-        var html = html
-        html.unicodeScalars.removeAll { $0 == open || $0 == close }
+        var result: [UInt8] = []
+        /// Scalars so far, and how much of the result they are. `word` is after the last one that is not white space,
+        /// `line` after a line break that only white space has followed.
+        var end = (count: 0, bytes: 0)
+        var word = end
+        var line: (count: Int, bytes: Int)?
+        var link: (start: Int, url: URL?)?
 
-        var urls: [URL] = []
-        var marked = ""
-        var rest = html.startIndex
-        for match in Self.anchors?.matches(in: html, range: NSRange(html.startIndex..., in: html)) ?? [] {
-            guard let whole = Range(match.range, in: html), let label = Range(match.range(at: 3), in: html),
-                  let address = Range(match.range(at: 1), in: html) ?? Range(match.range(at: 2), in: html),
-                  let url = URL(string: PlainText.from(html: String(html[address]))),
-                  ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { continue }
-            urls.append(url)
-            marked += html[rest..<whole.lowerBound] + "\(open)" + html[label] + "\(close)"
-            rest = whole.upperBound
+        func add(_ scalar: Unicode.Scalar) {
+            let isSpace = scalar.isSpace
+            if scalar == "\n", let line {
+                // At most one empty line.
+                result.removeSubrange(line.bytes...)
+                end = line
+                if let start = link?.start, start > end.count { link?.start = end.count }
+            } else if isSpace, end.count == 0 || (line != nil && (scalar == " " || scalar == "\t")) {
+                return
+            }
+            if scalar.isASCII { result.append(UInt8(scalar.value)) } else { result.append(contentsOf: scalar.utf8) }
+            end = (end.count + 1, result.count)
+            if !isSpace { (word, line) = (end, nil) } else if scalar == "\n", line == nil { line = end }
         }
-        marked += html[rest...]
 
-        var result = String.UnicodeScalarView()
-        var (count, start, index) = (0, 0, 0)
-        for scalar in PlainText.from(html: marked).unicodeScalars {
-            if scalar == open {
-                start = count
-            } else if scalar == close {
-                if count > start, index < urls.count { links.append(Link(start: start, length: count - start, url: urls[index])) }
-                index += 1
+        var rest = Array(html.unicodeScalars)[...]
+        while let scalar = rest.popFirst() {
+            // Not for "I <3 you".
+            if scalar == "<", let next = rest.first, next.properties.isAlphabetic || next == "/" || next == "!", let close = rest.firstIndex(of: ">") {
+                let tag = rest[..<close]
+                rest = rest[(close + 1)...]
+                switch String(tag.prefix { !$0.isSpace }).lowercased() {
+                case "br", "br/", "/p", "/li", "/div": add("\n")
+                case "a" where link == nil: link = (end.count, Self.address(in: tag))
+                case "/a":
+                    if let link, let url = link.url, word.count > link.start { links.append(Link(start: link.start, length: word.count - link.start, url: url)) }
+                    link = nil
+                default: break
+                }
+            } else if scalar == "&", let close = rest.prefix(9).firstIndex(of: ";"), let character = HTMLEntities.scalar(String(rest[..<close])) {
+                rest = rest[(close + 1)...]
+                add(character == "\u{A0}" ? " " : character)
             } else {
-                result.append(scalar)
-                count += 1
+                add(scalar)
             }
         }
-        text = String(result)
+        text = String(decoding: result[..<word.bytes], as: UTF8.self)
+    }
+
+    private static func address(in tag: ArraySlice<Unicode.Scalar>) -> URL? {
+        var rest = tag
+        while let quote = rest.firstIndex(where: { $0 == "\"" || $0 == "'" }) {
+            let name = String(rest[..<quote].filter { !$0.isSpace }).lowercased()
+            let value = rest[(quote + 1)...].prefix { $0 != rest[quote] }
+            if name.hasSuffix("href="), !name.hasSuffix("-href=") {
+                let url = URL(string: NoteText(html: String(value)).text)
+                return ["http", "https", "mailto"].contains(url?.scheme?.lowercased()) ? url : nil
+            }
+            rest = rest[value.endIndex...].dropFirst()
+        }
+        return nil
+    }
+}
+
+private extension Unicode.Scalar {
+    /// The same as `properties.isWhitespace`, which is slow, without asking it about the common ones.
+    var isSpace: Bool { isASCII ? self == " " || (9...13).contains(value) : properties.isWhitespace }
+}
+
+private extension String {
+    init(_ scalars: some Sequence<Unicode.Scalar>) {
+        self.init()
+        unicodeScalars.append(contentsOf: scalars)
     }
 }
