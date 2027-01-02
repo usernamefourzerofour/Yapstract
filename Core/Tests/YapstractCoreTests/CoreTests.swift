@@ -630,3 +630,28 @@ private func day(_ day: Int) -> Date { try! Date("2026-12-0\(day)T08:00:00Z", st
         #expect(Transcript(segments: []).matches("x").isEmpty)
     }
 }
+
+@Test func aTeaserIsReplacedByTheRealEpisode() {
+    func day(_ day: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(day) * 86_400) }
+    func item(_ guid: String, _ published: Date, _ duration: TimeInterval?) -> ParsedEpisode {
+        var episode = ParsedEpisode()
+        (episode.guid, episode.published, episode.duration) = (guid, published, duration)
+        return episode
+    }
+    func replaced(_ guid: String, _ published: Date, _ duration: TimeInterval?, _ items: [ParsedEpisode]) -> [String: String] {
+        var feed = ParsedFeed()
+        feed.episodes = items
+        return StandIn.replaced([.init(guid: guid, published: published, duration: duration), .init(guid: "old", published: day(1), duration: 2_900)], in: feed)
+    }
+    let old = item("old", day(1), 2_900), real = item("real", day(8), 2_754)
+    #expect(replaced("teaser", day(8), 32, [real, old]) == ["teaser": "real"])
+    // Both in the feed, such as a trailer next to its episode.
+    #expect(replaced("teaser", day(8), 32, [real, item("teaser", day(8), 32), old]).isEmpty)
+    // Another date, a new guid for the same episode, and an unknown length.
+    #expect(replaced("teaser", day(7), 32, [real, old]).isEmpty)
+    #expect(replaced("moved", day(8), 2_754, [real, old]).isEmpty)
+    #expect(replaced("teaser", day(8), nil, [real, old]).isEmpty)
+    // Left out because the feed only has the latest ones.
+    #expect(replaced("short", day(8), 32, [item("new", day(9), 3_000), real]).isEmpty)
+    #expect(replaced("teaser", day(8), 32, []).isEmpty)
+}

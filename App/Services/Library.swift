@@ -235,14 +235,36 @@ final class Library {
     /// Returns the number of new episodes.
     private func update(_ podcast: Podcast, with feed: ParsedFeed) -> Int {
         if let artwork = feed.artworkURL, artwork != podcast.artworkURL { podcast.artworkURL = artwork }
-        let latest = podcast.isFavorite && savesFavourites ? (podcast.episodes.lazy.map(\.published).max() ?? .distantPast) : nil
+        let standIns = StandIn.replaced(podcast.episodes.map { .init(guid: $0.guid, published: $0.published, duration: $0.duration) }, in: feed)
+        // A teaser has the same date as the real episode, which would not count as new next to it.
+        let latest = podcast.isFavorite && savesFavourites
+            ? (podcast.episodes.lazy.filter { standIns[$0.guid] == nil }.map(\.published).max() ?? .distantPast) : nil
         let new = merge(feed, into: podcast).sorted { $0.published > $1.published }
         // Older ones can turn up as well, when a podcast changes its feed.
         if let latest {
             for episode in new.prefix(while: { $0.published > latest }) { episode.isSaved = true }
         }
+        replace(standIns, in: podcast, new: Set(new.map(\.guid)))
         new.prefix(automaticDownloads).forEach { download($0, automatic: true) }
         return new.count
+    }
+
+    /// The real episode takes over the teaser's place among the saved and queued ones, and the teaser leaves the feed.
+    private func replace(_ standIns: [String: String], in podcast: Podcast, new: Set<String>) {
+        guard !standIns.isEmpty else { return }
+        let known = Dictionary(podcast.episodes.map { ($0.guid, $0) }, uniquingKeysWith: { first, _ in first })
+        for (old, guid) in standIns {
+            // Only once, so a teaser the user shows in the feed again stays there.
+            guard let teaser = known[old], let real = known[guid],
+                  new.contains(guid) || teaser.isSaved || teaser.queuePosition != nil else { continue }
+            if !real.isPlayed, !real.isHidden {
+                if teaser.isSaved { real.isSaved = true }
+                if real.queuePosition == nil { real.queuePosition = teaser.queuePosition }
+            }
+            teaser.isSaved = false
+            teaser.queuePosition = nil
+            teaser.isHidden = true
+        }
     }
 
     /// Automatic work that failed, such as a download that lost its connection, gets a few more tries.
@@ -303,7 +325,8 @@ final class Library {
     }
 
     private func saveLatest(of podcast: Podcast) {
-        guard let latest = podcast.episodes.max(by: { $0.published < $1.published }), !latest.isPlayed, !latest.isHidden else { return }
+        // The longest of two with the same date: the other can be a teaser for it.
+        guard let latest = podcast.episodes.max(by: { ($0.published, $0.duration ?? 0) < ($1.published, $1.duration ?? 0) }), !latest.isPlayed, !latest.isHidden else { return }
         latest.isSaved = true
     }
 
